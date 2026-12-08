@@ -40,6 +40,7 @@ struct PokemonSprite {
 struct PokemonMovePool {
     std::array<entt::entity, 4> moves{entt::null, entt::null, entt::null, entt::null};
     int count = 0;
+    int equipped = 0; // attaque equipee (index dans moves) : utilisee en riposte, choisie par defaut
 };
 
 // Tag : pokemon controle par le joueur (selectionnable).

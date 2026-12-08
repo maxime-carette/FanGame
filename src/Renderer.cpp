@@ -1,6 +1,7 @@
 #include "pe/Renderer.hpp"
 
 #include "pe/Resources.hpp"
+#include "pe/components/ActionComponents.hpp"
 #include "pe/components/MapComponents.hpp"
 #include "pe/components/PokemonComponents.hpp"
 #include "pe/components/StageComponents.hpp"
@@ -115,12 +116,15 @@ void drawCursor(entt::registry& registry, sf::RenderTarget& target)
     const float ts = static_cast<float>(map->tileSize);
     const auto& mouse = registry.ctx().get<MouseInfo>();
 
-    if (mouse.selectedPokemon != entt::null && registry.valid(mouse.selectedPokemon)) {
-        const auto tile = registry.get<PokemonInfo>(mouse.selectedPokemon).tile;
-        if (tile != entt::null)
-            drawTileRect(target, tileOrigin(registry.get<TileInfo>(tile), map->tileSize), ts, 0.f,
+    // Cadre jaune : l'allie selectionne ; cadre rouge epais : la cible verrouillee.
+    for (auto [entity, info] : registry.view<PokemonInfo, Selected>().each())
+        if (info.tile != entt::null)
+            drawTileRect(target, tileOrigin(registry.get<TileInfo>(info.tile), map->tileSize), ts, 0.f,
                          sf::Color::Transparent, sf::Color(255, 220, 60), 2.f);
-    }
+    for (auto [entity, info] : registry.view<PokemonInfo, Targeted>().each())
+        if (info.tile != entt::null)
+            drawTileRect(target, tileOrigin(registry.get<TileInfo>(info.tile), map->tileSize), ts, 0.f,
+                         sf::Color(255, 40, 40, 60), sf::Color(255, 60, 60), 2.f);
     if (mouse.hoveredTile != entt::null)
         drawTileRect(target, tileOrigin(registry.get<TileInfo>(mouse.hoveredTile), map->tileSize), ts, 0.f,
                      sf::Color(255, 255, 255, 40), sf::Color::White, 1.f);

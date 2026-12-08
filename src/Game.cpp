@@ -1,5 +1,6 @@
 #include "pe/Game.hpp"
 
+#include "pe/ActionStateHelper.hpp"
 #include "pe/CameraHelper.hpp"
 #include "pe/Database.hpp"
 #include "pe/MapLoader.hpp"
@@ -9,6 +10,8 @@
 #include "pe/RangeHelper.hpp"
 #include "pe/Renderer.hpp"
 #include "pe/Resources.hpp"
+#include "pe/components/ActionComponents.hpp"
+#include "pe/components/CombatComponents.hpp"
 #include "pe/components/MapComponents.hpp"
 #include "pe/components/PokemonComponents.hpp"
 #include "pe/components/StageComponents.hpp"
@@ -84,7 +87,7 @@ void handleEvents(entt::registry& registry, sf::RenderWindow& window)
         } else if (const auto* click = event->getIf<sf::Event::MouseButtonPressed>()) {
             MouseHelper::update(registry, window, click->position);
             if (click->button == sf::Mouse::Button::Left)
-                MouseHelper::onLeftClick(registry);
+                MouseHelper::onLeftClick(registry, window);
             else if (click->button == sf::Mouse::Button::Right)
                 MouseHelper::onRightClick(registry);
         } else if (const auto* wheel = event->getIf<sf::Event::MouseWheelScrolled>()) {
@@ -135,6 +138,8 @@ void initData(entt::registry& registry)
     ctx.emplace<StageState>();
     ctx.emplace<Roster>();
     ctx.emplace<UiResources>();
+    ctx.emplace<LastCombat>();
+    ctx.emplace<CombatRng>();
     Resources::loadUiFont(registry, "res/font");
 }
 
@@ -223,6 +228,8 @@ void loadStage(entt::registry& registry, const std::vector<entt::entity>& roster
     registry.ctx().get<MouseInfo>() = {};
     auto& state = registry.ctx().get<StageState>();
     state.turn = 1;
+    state.outcome = Outcome::None;
+    registry.ctx().get<LastCombat>() = {};
     PhaseHelper::startPlayerPhase(registry);
     state.running = true;
 }
@@ -249,8 +256,13 @@ void unloadStage(entt::registry& registry)
     registry.destroy(toDestroy.begin(), toDestroy.end());
 
     registry.ctx().get<StageResources>().background.reset();
+    // Nos pokemon KO reviennent avec tous leurs PV apres le stage.
+    for (auto [entity, stats] : registry.view<PokemonStats, Fainted>().each())
+        stats.hp = stats.maxHp;
+    registry.clear<Fainted>();
+
     registry.ctx().get<MouseInfo>() = {};
-    registry.clear<HasActed>();
+    registry.clear<HasActed, ActionStateMachine, Selected, Targeted>();
     registry.ctx().get<StageState>().running = false;
 }
 

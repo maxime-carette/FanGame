@@ -24,12 +24,15 @@ $env:GIT_CONFIG_COUNT="1"; $env:GIT_CONFIG_KEY_0="http.sslBackend"; $env:GIT_CON
 .\build\Debug\PokemonEmblem.exe
 ```
 
-- Clic gauche sur un de tes pokémon (ombre bleue) : portée de déplacement en bleu, portée d'attaque en rouge.
-- Clic sur une case bleue : il s'y déplace et a fini son tour (grisé). Clic sur sa propre case : il reste sur place.
-- Quand tes 4 pokémon ont joué : phase ennemie (les ennemis ne font rien pour l'instant), puis tour suivant.
-- Clic droit ou Échap : désélectionner.
-- Panneau de droite : tour et phase, détails du pokémon et de la case survolés, attaques du pokémon survolé.
-  Mets une police `.ttf` ou `.otf` dans `res/font/` pour afficher le texte.
+- Clic gauche sur un de tes pokémon (ombre bleue) : il est sélectionné (panneau gauche). Bleu = déplacement, rouge = portée de l'attaque équipée.
+- Clic sur une attaque dans le panneau gauche : elle devient l'attaque équipée (utilisée aussi pour riposter).
+- Clic sur une case bleue : il s'y déplace (il peut encore attaquer). Clic droit : annuler le déplacement.
+- Survol d'un ennemi à portée : prévision du combat dans le panneau droit. 1er clic sur l'ennemi : il devient la cible ;
+  2e clic (ou bouton Attaquer) : attaque. Clic droit : retirer la cible.
+- Clic sur ton pokémon sélectionné : il passe son tour (grisé).
+- Quand tes pokémon ont tous joué : phase ennemie (les ennemis ne font rien pour l'instant), puis tour suivant.
+- Tous les ennemis KO : victoire. Tous tes pokémon KO : défaite.
+- Mets une police `.ttf` ou `.otf` dans `res/font/` pour afficher le texte des panneaux.
 - Souris au bord de la zone de carte : la caméra défile. Molette : zoom.
 - F1 : grille + murs/eau du terrain par-dessus le fond.
 

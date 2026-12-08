@@ -170,12 +170,22 @@ namespace MapMaker
         public const byte WALL = 0, GROUND = 1, WATER = 2;
         public int W, H, Seed;
         public byte[] Terr;
-        public int[] Ov;   // tuile forcee : c*1000+r, -1 = auto
+        public byte[] Src;   // planche utilisee par chaque case (index dans Sets)
+        public int[] Ov;     // tuile forcee : Id(planche, c, r), -1 = auto
+        public List<string> Sets = new List<string>(); // chemins des planches (relatifs a res)
+
+        public static int Id(int set, int c, int r) { return set * 1000000 + c * 1000 + r; }
+        public static int IdSet(int id) { return id / 1000000; }
+        public static int IdC(int id) { return id / 1000 % 1000; }
+        public static int IdR(int id) { return id % 1000; }
+
+        const string SRC_CHARS = "0123456789abcdefghijklmnopqrstuvwxyz";
 
         public MapData(int w, int h, byte fill)
         {
             W = w; H = h; Seed = new Random().Next(1, 999999);
             Terr = new byte[w * h];
+            Src = new byte[w * h];
             Ov = new int[w * h];
             for (int i = 0; i < Terr.Length; i++) { Terr[i] = fill; Ov[i] = -1; }
         }
@@ -184,21 +194,36 @@ namespace MapMaker
         {
             MapData m = (MapData)MemberwiseClone();
             m.Terr = (byte[])Terr.Clone();
+            m.Src = (byte[])Src.Clone();
             m.Ov = (int[])Ov.Clone();
+            m.Sets = new List<string>(Sets);
             return m;
         }
 
         public bool In(int x, int y) { return x >= 0 && y >= 0 && x < W && y < H; }
         public byte T(int x, int y) { return In(x, y) ? Terr[y * W + x] : WALL; }
 
-        public MapData Resized(int w, int h, byte fill)
+        // Index de la planche dans Sets (ajoutee si besoin)
+        public int SetIndex(string rel)
+        {
+            for (int i = 0; i < Sets.Count; i++)
+                if (string.Equals(Sets[i], rel, StringComparison.OrdinalIgnoreCase)) return i;
+            if (Sets.Count >= SRC_CHARS.Length) throw new Exception("Trop de planches differentes dans une carte (max " + SRC_CHARS.Length + ").");
+            Sets.Add(rel);
+            return Sets.Count - 1;
+        }
+
+        public MapData Resized(int w, int h, byte fill, int fillSet)
         {
             MapData m = new MapData(w, h, fill);
             m.Seed = Seed;
+            m.Sets = new List<string>(Sets);
+            for (int i = 0; i < m.Src.Length; i++) m.Src[i] = (byte)fillSet;
             for (int y = 0; y < Math.Min(h, H); y++)
                 for (int x = 0; x < Math.Min(w, W); x++)
                 {
                     m.Terr[y * w + x] = Terr[y * W + x];
+                    m.Src[y * w + x] = Src[y * W + x];
                     m.Ov[y * w + x] = Ov[y * W + x];
                 }
             return m;
@@ -217,11 +242,14 @@ namespace MapMaker
             return h;
         }
 
-        // Renvoie c*1000+r ou -1
-        public int Resolve(Tileset ts, int x, int y)
+        // Renvoie Id(planche, c, r) ou -1. getSet(i) donne la planche chargee (ou null)
+        public int Resolve(Func<int, Tileset> getSet, int x, int y)
         {
             int i = y * W + x;
             if (Ov[i] >= 0) return Ov[i];
+            int set = Src[i];
+            Tileset ts = getSet(set);
+            if (ts == null) return -1;
             byte t = Terr[i];
             int mask = 0;
             for (int dy = -1; dy <= 1; dy++)
@@ -259,7 +287,7 @@ namespace MapMaker
                     int c = groups[gi] + o;
                     if (c >= ts.Cols || ts.Tiles[c, r] == null) continue;
                     int wgt = gi == 0 ? 6 : 1;
-                    cand.Add(c * 1000 + r); weight.Add(wgt); total += wgt;
+                    cand.Add(Id(set, c, r)); weight.Add(wgt); total += wgt;
                 }
             }
             int pick = (int)(Hash(x, y, Seed) % (uint)total);
@@ -271,11 +299,12 @@ namespace MapMaker
             return cand[0];
         }
 
-        public void Save(string file, string tilesetRel)
+        // Format : le jeu ne lit que "size" et "terrain" ; le reste est pour MapMaker
+        public void Save(string file)
         {
             StringBuilder sb = new StringBuilder();
-            sb.AppendLine("PMDMAP 1");
-            sb.AppendLine("tileset " + tilesetRel);
+            sb.AppendLine("PMDMAP 2");
+            foreach (string s in Sets) sb.AppendLine("tileset " + s);
             sb.AppendLine("size " + W + " " + H);
             sb.AppendLine("seed " + Seed);
             sb.AppendLine("terrain");
@@ -288,22 +317,29 @@ namespace MapMaker
                 }
                 sb.AppendLine();
             }
+            sb.AppendLine("source");
+            for (int y = 0; y < H; y++)
+            {
+                for (int x = 0; x < W; x++) sb.Append(SRC_CHARS[Src[y * W + x]]);
+                sb.AppendLine();
+            }
             sb.AppendLine("overrides");
             for (int i = 0; i < Ov.Length; i++)
-                if (Ov[i] >= 0) sb.AppendLine((i % W) + " " + (i / W) + " " + (Ov[i] / 1000) + " " + (Ov[i] % 1000));
+                if (Ov[i] >= 0)
+                    sb.AppendLine((i % W) + " " + (i / W) + " " + IdC(Ov[i]) + " " + IdR(Ov[i]) + " " + IdSet(Ov[i]));
             File.WriteAllText(file, sb.ToString());
         }
 
-        public static MapData Load(string file, out string tilesetRel)
+        public static MapData Load(string file)
         {
             string[] lines = File.ReadAllLines(file);
-            tilesetRel = null;
+            List<string> sets = new List<string>();
             int w = 0, h = 0, seed = 1, li = 0;
             MapData m = null;
             while (li < lines.Length)
             {
                 string l = lines[li++].Trim();
-                if (l.StartsWith("tileset ")) tilesetRel = l.Substring(8);
+                if (l.StartsWith("tileset ")) sets.Add(l.Substring(8));
                 else if (l.StartsWith("size ")) { string[] p = l.Split(' '); w = int.Parse(p[1]); h = int.Parse(p[2]); }
                 else if (l.StartsWith("seed ")) seed = int.Parse(l.Substring(5));
                 else if (l == "terrain")
@@ -317,6 +353,15 @@ namespace MapMaker
                             m.Terr[y * w + x] = row[x] == '.' ? GROUND : row[x] == '~' ? WATER : WALL;
                     }
                 }
+                else if (l == "source" && m != null)
+                {
+                    for (int y = 0; y < h; y++)
+                    {
+                        string row = lines[li++];
+                        for (int x = 0; x < w && x < row.Length; x++)
+                            m.Src[y * w + x] = (byte)Math.Max(0, SRC_CHARS.IndexOf(row[x]));
+                    }
+                }
                 else if (l == "overrides" && m != null)
                 {
                     while (li < lines.Length)
@@ -324,11 +369,13 @@ namespace MapMaker
                         string[] p = lines[li++].Trim().Split(' ');
                         if (p.Length < 4) continue;
                         int x = int.Parse(p[0]), y = int.Parse(p[1]);
-                        if (m.In(x, y)) m.Ov[y * w + x] = int.Parse(p[2]) * 1000 + int.Parse(p[3]);
+                        int set = p.Length >= 5 ? int.Parse(p[4]) : 0; // version 1 : une seule planche
+                        if (m.In(x, y)) m.Ov[y * w + x] = Id(set, int.Parse(p[2]), int.Parse(p[3]));
                     }
                 }
             }
             if (m == null) throw new Exception("Fichier de carte invalide.");
+            m.Sets = sets;
             return m;
         }
     }
@@ -403,7 +450,7 @@ namespace MapMaker
             cbFill.Items.AddRange(new object[] { "Mur", "Sol", "Eau" }); cbFill.SelectedIndex = 0;
             top.Controls.Add(cbFill);
             top.Controls.Add(Btn("Nouvelle", delegate { if (Confirm("Creer une nouvelle carte ?")) NewMap(); }, 75));
-            top.Controls.Add(Btn("Redimensionner", delegate { PushUndo(); map = map.Resized((int)nW.Value, (int)nH.Value, (byte)cbFill.SelectedIndex); Rebuild(); }, 100));
+            top.Controls.Add(Btn("Redimensionner", delegate { PushUndo(); map = map.Resized((int)nW.Value, (int)nH.Value, (byte)cbFill.SelectedIndex, CurSet()); Rebuild(); }, 100));
             top.Controls.Add(Btn("Ouvrir", delegate { OpenMap(); }, 60));
             top.Controls.Add(Btn("Enregistrer", delegate { SaveMap(false); }, 80));
             top.Controls.Add(Btn("Exporter PNG", delegate { ExportPng(); }, 90));
@@ -442,10 +489,11 @@ namespace MapMaker
             tools.Controls.Add(Lbl("Taille :"));
             nSize = Num(1, 9, 1); nSize.Width = 40; tools.Controls.Add(nSize);
 
-            Label help = new Label(); help.Dock = DockStyle.Bottom; help.Height = 70; help.Padding = new Padding(4);
+            Label help = new Label(); help.Dock = DockStyle.Bottom; help.Height = 84; help.Padding = new Padding(4);
             help.Text = "Clic gauche : peindre   |   Clic droit : pipette\r\n" +
                         "Mur / Sol / Eau : les bordures se placent toutes seules.\r\n" +
                         "Tuile : force une tuile precise (clic dans la palette).\r\n" +
+                        "On peint avec la planche choisie en haut : on peut en melanger plusieurs.\r\n" +
                         "Ctrl+Z / Ctrl+Y : annuler / retablir   |   1-5 : pinceaux";
 
             paletteScroll = new Panel(); paletteScroll.Dock = DockStyle.Fill; paletteScroll.AutoScroll = true; paletteScroll.BackColor = Color.FromArgb(0, 128, 128);
@@ -525,12 +573,68 @@ namespace MapMaker
             if (d.ShowDialog(this) == DialogResult.OK) LoadTileset(d.FileName);
         }
 
+        // Planches deja chargees, par chemin complet
+        Dictionary<string, Tileset> cache = new Dictionary<string, Tileset>(StringComparer.OrdinalIgnoreCase);
+
+        Tileset GetTs(string full)
+        {
+            Tileset t;
+            if (!cache.TryGetValue(full, out t)) { t = Tileset.Load(full); cache[full] = t; }
+            return t;
+        }
+
+        // Retrouve une planche de la carte : chemin enregistre, sinon meme nom de fichier dans tools\MapMaker
+        string FindFull(string rel)
+        {
+            string full = System.IO.Path.IsPathRooted(rel) ? rel : System.IO.Path.Combine(baseDir, rel);
+            if (File.Exists(full)) return full;
+            string name = System.IO.Path.GetFileName(rel);
+            foreach (string s in stagePaths)
+                if (string.Equals(System.IO.Path.GetFileName(s), name, StringComparison.OrdinalIgnoreCase)) return s;
+            return null;
+        }
+
+        // Planche numero i de la carte (null si introuvable)
+        Tileset MapSet(int i)
+        {
+            if (i >= map.Sets.Count) return null;
+            string full = FindFull(map.Sets[i]);
+            if (full == null) return null;
+            try { return GetTs(full); }
+            catch { return null; }
+        }
+
+        // Index, dans la carte, de la planche choisie en haut
+        int CurSet() { return map.SetIndex(RelPath(ts.Path)); }
+
+        void SelectTileset(string full)
+        {
+            int idx = stagePaths.FindIndex(s => string.Equals(s, full, StringComparison.OrdinalIgnoreCase));
+            if (idx >= 0) { if (idx != cbStage.SelectedIndex) cbStage.SelectedIndex = idx; }
+            else LoadTileset(full);
+        }
+
+        // Remet les chemins des planches a jour si les fichiers ont ete deplaces ; renvoie celles introuvables
+        string FixSets(MapData m)
+        {
+            string missing = "";
+            for (int i = 0; i < m.Sets.Count; i++)
+            {
+                string full = FindFull(m.Sets[i]);
+                if (full != null) m.Sets[i] = RelPath(full);
+                else missing += "\r\n" + m.Sets[i];
+            }
+            return missing;
+        }
+
         void LoadTileset(string path)
         {
             if (path == null) return;
             try
             {
-                ts = Tileset.Load(path);
+                ts = GetTs(path);
+                if (selTile >= 0 && (selTile / 1000 >= ts.Cols || selTile % 1000 >= ts.Rows || ts.Tiles[selTile / 1000, selTile % 1000] == null))
+                    selTile = -1;
                 Rectangle a = PaletteArea();
                 palette.Size = new Size(a.Width * 2, a.Height * 2);
                 palette.Invalidate();
@@ -552,6 +656,7 @@ namespace MapMaker
         void NewMap()
         {
             map = new MapData((int)nW.Value, (int)nH.Value, (byte)cbFill.SelectedIndex);
+            if (ts != null) map.SetIndex(RelPath(ts.Path)); // planche 0 = celle choisie
             mapFile = null;
             undo.Clear(); redo.Clear();
             Rebuild();
@@ -586,6 +691,9 @@ namespace MapMaker
                 if (mapBmp != null) mapBmp.Dispose();
                 mapBmp = new Bitmap(map.W * T, map.H * T, PixelFormat.Format32bppArgb);
             }
+            Tileset[] sets = new Tileset[map.Sets.Count];
+            for (int i = 0; i < sets.Length; i++) sets[i] = MapSet(i);
+            Func<int, Tileset> get = i => i < sets.Length ? sets[i] : null;
             using (Graphics g = Graphics.FromImage(mapBmp))
             {
                 g.Clear(Color.Black);
@@ -593,15 +701,16 @@ namespace MapMaker
                 for (int y = 0; y < map.H; y++)
                     for (int x = 0; x < map.W; x++)
                     {
-                        int id = map.Resolve(ts, x, y);
+                        int id = map.Resolve(get, x, y);
                         if (id < 0) continue;
-                        int c = id / 1000, r = id % 1000;
-                        if (c >= ts.Cols || r >= ts.Rows || ts.Tiles[c, r] == null) continue;
-                        g.DrawImageUnscaled(ts.Tiles[c, r], x * T, y * T);
+                        Tileset st = get(MapData.IdSet(id));
+                        int c = MapData.IdC(id), r = MapData.IdR(id);
+                        if (st == null || c >= st.Cols || r >= st.Rows || st.Tiles[c, r] == null) continue;
+                        g.DrawImageUnscaled(st.Tiles[c, r], x * T, y * T);
                         if (chkSparkle.Checked && c >= Tileset.WaterGroup && c < Tileset.WaterGroup + 3)
                         {
                             int sc = c - Tileset.WaterGroup + Tileset.SparkleGroup;
-                            if (sc < ts.Cols && ts.Tiles[sc, r] != null) g.DrawImageUnscaled(ts.Tiles[sc, r], x * T, y * T);
+                            if (sc < st.Cols && st.Tiles[sc, r] != null) g.DrawImageUnscaled(st.Tiles[sc, r], x * T, y * T);
                         }
                     }
             }
@@ -717,8 +826,8 @@ namespace MapMaker
         {
             if (!map.In(x, y)) return false;
             int i = y * map.W + x;
-            if (brush <= 2) { map.Terr[i] = (byte)brush; map.Ov[i] = -1; }
-            else if (brush == 3) { if (selTile < 0) return false; map.Ov[i] = selTile; }
+            if (brush <= 2) { map.Terr[i] = (byte)brush; map.Src[i] = (byte)CurSet(); map.Ov[i] = -1; }
+            else if (brush == 3) { if (selTile < 0) return false; map.Ov[i] = MapData.Id(CurSet(), selTile / 1000, selTile % 1000); }
             else map.Ov[i] = -1;
             return true;
         }
@@ -735,7 +844,7 @@ namespace MapMaker
         {
             if (!map.In(p.X, p.Y)) return;
             int start = p.Y * map.W + p.X;
-            byte t0 = map.Terr[start]; int o0 = map.Ov[start];
+            byte t0 = map.Terr[start], s0 = map.Src[start]; int o0 = map.Ov[start];
             bool[] seen = new bool[map.Terr.Length];
             Stack<int> st = new Stack<int>();
             st.Push(start); seen[start] = true;
@@ -750,7 +859,7 @@ namespace MapMaker
                     int nx = nb[k], ny = nb[k + 1];
                     if (!map.In(nx, ny)) continue;
                     int j = ny * map.W + nx;
-                    if (seen[j] || map.Terr[j] != t0 || map.Ov[j] != o0) continue;
+                    if (seen[j] || map.Terr[j] != t0 || map.Src[j] != s0 || map.Ov[j] != o0) continue;
                     seen[j] = true; st.Push(j);
                 }
             }
@@ -761,7 +870,14 @@ namespace MapMaker
         {
             if (!map.In(p.X, p.Y)) return;
             int i = p.Y * map.W + p.X;
-            if (map.Ov[i] >= 0) { selTile = map.Ov[i]; brushBtns[3].Checked = true; }
+            int set = map.Ov[i] >= 0 ? MapData.IdSet(map.Ov[i]) : map.Src[i];
+            string full = set < map.Sets.Count ? FindFull(map.Sets[set]) : null;
+            if (full != null) SelectTileset(full); // passe sur la planche de la case
+            if (map.Ov[i] >= 0)
+            {
+                selTile = MapData.IdC(map.Ov[i]) * 1000 + MapData.IdR(map.Ov[i]);
+                brushBtns[3].Checked = true;
+            }
             else brushBtns[map.Terr[i]].Checked = true;
             palette.Invalidate();
         }
@@ -790,10 +906,15 @@ namespace MapMaker
                 if (map.In(p.X, p.Y))
                 {
                     int i = p.Y * map.W + p.X;
-                    int id = map.Resolve(ts, p.X, p.Y);
+                    int id = map.Resolve(MapSet, p.X, p.Y);
                     string[] tn = { "Mur", "Sol", "Eau" };
-                    status.Text = "Case (" + p.X + ", " + p.Y + ")  " + tn[map.Terr[i]] +
-                        "  tuile planche [" + (id / 1000) + ", " + (id % 1000) + "]" + (map.Ov[i] >= 0 ? " (forcee)" : "");
+                    int set = id >= 0 ? MapData.IdSet(id) : map.Src[i];
+                    string setName = set < map.Sets.Count ? System.IO.Path.GetFileNameWithoutExtension(map.Sets[set]) : "?";
+                    int k = setName.LastIndexOf(" - ");
+                    if (k >= 0) setName = setName.Substring(k + 3);
+                    status.Text = "Case (" + p.X + ", " + p.Y + ")  " + tn[map.Terr[i]] + "  planche " + setName +
+                        (id >= 0 ? "  tuile [" + MapData.IdC(id) + ", " + MapData.IdR(id) + "]" : "  (planche introuvable)") +
+                        (map.Ov[i] >= 0 ? " (forcee)" : "");
                 }
             }
         }
@@ -832,7 +953,7 @@ namespace MapMaker
                 if (d.ShowDialog(this) != DialogResult.OK) return;
                 mapFile = d.FileName;
             }
-            map.Save(mapFile, RelPath(ts.Path));
+            map.Save(mapFile);
             UpdateTitle();
             status.Text = "Enregistre : " + mapFile;
         }
@@ -844,19 +965,17 @@ namespace MapMaker
             if (d.ShowDialog(this) != DialogResult.OK) return;
             try
             {
-                string rel;
-                MapData m = MapData.Load(d.FileName, out rel);
-                if (rel != null)
-                {
-                    string full = System.IO.Path.IsPathRooted(rel) ? rel : System.IO.Path.Combine(baseDir, rel);
-                    int idx = stagePaths.FindIndex(s => string.Equals(s, full, StringComparison.OrdinalIgnoreCase));
-                    map = m; mapFile = d.FileName;
-                    if (idx >= 0 && idx != cbStage.SelectedIndex) cbStage.SelectedIndex = idx;
-                    else if (idx < 0 && File.Exists(full)) LoadTileset(full);
-                }
+                MapData m = MapData.Load(d.FileName);
+                string missing = FixSets(m);
                 map = m; mapFile = d.FileName;
                 undo.Clear(); redo.Clear();
+                string first = m.Sets.Count > 0 ? FindFull(m.Sets[0]) : null;
+                if (first != null) SelectTileset(first);
+                if (ts != null && m.Sets.Count == 0) m.SetIndex(RelPath(ts.Path));
                 Rebuild();
+                if (missing.Length > 0)
+                    MessageBox.Show(this, "Planches introuvables (cases laissees en noir) :" + missing +
+                        "\r\n\r\nMets les PNG dans tools\\MapMaker\\maps.");
             }
             catch (Exception ex)
             {
@@ -880,12 +999,11 @@ namespace MapMaker
             // Mode ligne de commande : MapMaker.exe carte.pmdmap sortie.png
             if (args.Length == 2)
             {
-                string rel;
-                MapData m = MapData.Load(args[0], out rel);
-                string full = System.IO.Path.IsPathRooted(rel) ? rel : System.IO.Path.Combine(Application.StartupPath, rel);
+                MapData m = MapData.Load(args[0]);
                 MainForm f = new MainForm();
-                f.LoadTileset(full);
+                f.FixSets(m);
                 f.map = m;
+                if (m.Sets.Count > 0 && f.FindFull(m.Sets[0]) != null) f.LoadTileset(f.FindFull(m.Sets[0]));
                 f.Rebuild();
                 f.mapBmp.Save(args[1], ImageFormat.Png);
                 return;

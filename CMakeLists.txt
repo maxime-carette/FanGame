@@ -46,6 +46,8 @@ FetchContent_MakeAvailable(SFML EnTT json pugixml)
 # Coeur du jeu (bibliotheque partagee entre le jeu et les tests)
 # ---------------------------------------------------------------------------
 add_library(pe_core STATIC
+    src/ActionStateHelper.cpp
+    src/AttackHelper.cpp
     src/CameraHelper.cpp
     src/Database.cpp
     src/Game.cpp

@@ -18,7 +18,9 @@ entt::entity hoveredTile(entt::registry& registry);
 entt::entity hoveredPokemon(entt::registry& registry);
 entt::entity pokemonOnTile(entt::registry& registry, entt::entity tile);
 
-void onLeftClick(entt::registry& registry);   // sur un Playable : selection + portees ; ailleurs : deselection
-void onRightClick(entt::registry& registry);  // deselection
+// Clic gauche : sur un panneau -> Interface::hitTest ; sur la carte -> ActionStateHelper::handleClick.
+void onLeftClick(entt::registry& registry, const sf::RenderWindow& window);
+// Clic droit / Echap -> ActionStateHelper::handleCancel.
+void onRightClick(entt::registry& registry);
 
 } // namespace pe::MouseHelper

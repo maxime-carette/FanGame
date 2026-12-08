@@ -299,3 +299,152 @@ Ressources : `PokemonSprite` gagne `const sf::Texture* portrait` (chargé par `P
    - en phase ennemie, `onLeftClick` ne fait rien.
 2. Rendu hors écran (même méthode qu'à l'étape 1) : panneau à droite avec bandeau, hoverDetails d'un pokémon survolé, ses attaques, un pokémon grisé.
 3. Dans le jeu : déplacer les 4 pokémon → le bandeau passe à « Tour 2 — Phase joueur » et tout le monde est de nouveau en couleur ; survoler un Ratentif affiche ses stats et ses 2 attaques ; la carte n'est jamais cachée sous le panneau, même en zoomant et en défilant.
+
+
+---
+
+# Étape 3 — Machine à états des actions + combat
+
+## Contexte
+À l'étape 2, le tour d'un pokémon tenait dans `MouseHelper::onLeftClick` (déplacement + `HasActed`) : peu clair, fragile, et inutilisable par une future IA. On sépare :
+- **l'état du tour de chaque pokémon** → composant `ActionStateMachine` ;
+- **les règles** (peut-il bouger ? attaquer ? que fait un clic ?) → `ActionStateHelper` ;
+- **le calcul du combat** → `AttackHelper`.
+La souris ne fait plus qu'appeler `ActionStateHelper::handleClick` / `handleCancel`.
+
+Choix validés : chemins `Idle → Move → Attack → End`, `Idle → Move → End`, `Idle → Attack → End`, `Idle → End` ; à l'arrivée sur `End` → tag `HasActed` (le `PhaseHelper` actuel continue de marcher). Chaque pokémon a une **attaque équipée** (utilisée en défense, sélectionnée par défaut dans l'interface). Choix de l'attaque par **clic dans le panneau**. Formule **simple** (la formule Pokémon viendra avec les types). **KO** : ennemi détruit ; allié retiré de la carte pour le stage ; victoire / défaite.
+
+Hors périmètre : IA ennemie (les ennemis ne jouent toujours pas), types, échange / objets (la machine est prête à recevoir d'autres actions), animations.
+
+## Machine à états
+`include/pe/components/ActionComponents.hpp` :
+```cpp
+enum class ActionState { Idle, Moved, End };
+struct ActionStateMachine {
+  ActionState state = ActionState::Idle;
+  entt::entity originTile = entt::null;   // pour annuler le déplacement
+};
+```
+`Attack` n'est pas un état qui dure : attaquer fait passer directement à `End` (depuis `Idle` ou `Moved`).
+Posée au début de chaque phase joueur sur tous les alliés présents sur la carte (`PhaseHelper::startPlayerPhase`), retirée quand le tour finit.
+
+`include/pe/ActionStateHelper.hpp` (fonctions libres, `entt::registry&`) :
+```cpp
+namespace pe::ActionStateHelper {
+  bool canMove(registry, pokemon);                 // state == Idle
+  bool canAttack(registry, pokemon);               // state Idle ou Moved et attaque équipée avec PP > 0
+  bool canAttackTarget(registry, pokemon, target); // + ennemi à portée de l'attaque équipée depuis sa case actuelle
+  bool canEnd(registry, pokemon);                  // state Idle ou Moved
+
+  void moveTo(registry, pokemon, tile);            // Idle → Moved, mémorise originTile
+  AttackResult attack(registry, pokemon, target);  // Idle/Moved → End (appelle AttackHelper)
+  void endTurn(registry, pokemon);                 // → End + HasActed
+  void cancelMove(registry, pokemon);              // Moved → Idle, retour à originTile
+
+  void handleClick(registry, tile);                // appelé par MouseHelper::onLeftClick
+  void handleCancel(registry);                     // appelé par MouseHelper::onRightClick
+}
+```
+Les fonctions `moveTo`/`attack`/`endTurn` **vérifient elles-mêmes** leur `can…` : l'IA ennemie pourra les appeler plus tard sans passer par la souris.
+
+`handleClick(tile)` selon la sélection et l'état :
+| Situation | Clic sur | Effet |
+|---|---|---|
+| rien de sélectionné | allié pas `End` | sélection + portées |
+| sélectionné, `Idle` | case bleue (autre que la sienne) | `moveTo` → `Moved` |
+| sélectionné, `Idle` ou `Moved` | ennemi attaquable depuis sa case, pas encore cible | devient la cible (prévision à droite) |
+| sélectionné, `Idle` ou `Moved` | l'ennemi déjà ciblé (ou bouton Attaquer) | `attack` → `End` |
+| sélectionné, `Idle` ou `Moved` | sa propre case | `endTurn` (« passer ») |
+| sélectionné | autre allié pas `End` | change de sélection (un allié `Moved` garde son état) |
+| sélectionné | ailleurs | désélection |
+
+`handleCancel` : une cible verrouillée → on la retire ; sinon sélectionné en `Moved` → `cancelMove` (reste sélectionné, revient en `Idle`) ; sinon désélection. Phase ennemie ou stage fini → rien.
+
+## Portées selon l'état (RangeHelper)
+`showRanges(registry, pokemon)` lit la machine :
+- `Idle` : bleu = `reachableTiles` ; rouge = `attackTiles` depuis les cases bleues avec **l'attaque équipée**.
+- `Moved` : pas de bleu ; rouge = `attackTiles` depuis **sa case actuelle** uniquement.
+- `End` : rien.
+`attackTiles(registry, pokemon, from, move)` prend désormais l'attaque en paramètre (au lieu de toutes les attaques). Changer d'attaque dans le panneau recalcule le rouge.
+
+## Attaque équipée
+`PokemonMovePool` gagne `int equipped = 0` (index dans `moves`). `ActionStateHelper::equipMove(registry, pokemon, index)` (refusé si PP = 0). Clic sur une attaque dans le panneau → `equipMove` sur le pokémon sélectionné. Si l'attaque équipée tombe à 0 PP, on équipe automatiquement la suivante qui a des PP.
+
+## AttackHelper (combat)
+```cpp
+struct AttackResult { bool hit; int damage; bool ko;
+                      bool countered; bool counterHit; int counterDamage; bool attackerKo; };
+namespace pe::AttackHelper {
+  int  damage(registry, attacker, move, defender);          // calcul pur, sans hasard
+  int  hitChance(registry, attacker, move, defender);       // = précision de l'attaque pour l'instant
+  AttackResult resolve(registry, attacker, move, defender); // un échange complet
+}
+```
+**Dégâts** = `max(1, A + bonusCaseA + puissance/10 − (D + bonusCaseD))`
+- Physique : A = Attaque, D = Défense. Spéciale : A = Att. spé., D = Déf. spé.
+- Bonus de case lus via `PokemonInfo::tile` → `TileInfo::modifier` : case Attaque +2 (physique), case Att. spé. +2 (spéciale), case Défenses +2 au défenseur. Constantes dans `include/pe/CombatRules.hpp`.
+- Ex. Évoli niv. 5 (Att 10) Charge (40) sur Ratentif niv. 4 (Déf 8) : 10 + 4 − 8 = **6** (Ratentif a 18 PV → 3 coups).
+
+(Formule confirmée : attaque de l'attaquant − défense du défenseur.) L'attaque équipée du défenseur sert à la **riposte**, comme l'arme équipée dans Fire Emblem.
+
+`resolve` :
+1. Tirage de précision (`std::mt19937` stocké en `registry.ctx()`, graine fixe possible pour les tests), PP −1 même si raté.
+2. Touché → PV − dégâts ; PV ≤ 0 → KO.
+3. Si le défenseur survit, que l'attaquant est à portée de **l'attaque équipée du défenseur** et qu'elle a des PP → **riposte** (même calcul, peut mettre l'attaquant KO).
+4. Le résultat est gardé en `ctx` (`LastCombat`) pour l'interface.
+
+**Bonus de soin** : au début de la phase d'un camp, ses pokémon sur une case Soin récupèrent 10 % des PV max (min 1).
+
+## KO et fin de stage
+- Tag `Fainted`. Ennemi KO → détruit avec ses attaques. Allié KO → `tile = entt::null` + `Fainted` (reste dans le roster) ; `unloadStage` remet ses PV au max et retire `Fainted`.
+- `StageState` gagne `enum class Outcome { None, Victory, Defeat } outcome`. Vérifié après chaque attaque : plus d'ennemis → Victoire ; plus d'alliés sur la carte → Défaite. Le bandeau l'affiche, les clics sont ignorés ; la fenêtre reste ouverte (pas encore de stage suivant).
+- `allPlayersActed` ignore les `Fainted`.
+
+## Interface : panneau gauche | terrain | panneau droit
+`Layout` : deux panneaux de 300 px, la carte au milieu (680 px sur une fenêtre de 1280). Le viewport de la caméra est décalé (`left = 300 / largeur`) ; `MouseHelper::pixelToCell`, le défilement aux bords et `mapPixelToCoords` utilisent la zone centrale. Un pixel sur un panneau ne survole aucune case.
+
+**Sélection et cible = composants tags** (à la place de `MouseInfo::selectedPokemon`) :
+```cpp
+struct Selected {};   // au plus une entité : l'allié en cours d'action
+struct Targeted {};   // au plus une entité : l'ennemi verrouillé comme cible
+```
+Posés / retirés uniquement par `ActionStateHelper` (`select`, `deselect`, `setTarget`, `clearTarget`, qui garantissent l'unicité). `MouseInfo` ne garde que le survol (`hoveredTile`, `hoveredPokemon`). Le rendu (cadre jaune), `RangeHelper` et les panneaux lisent `registry.view<Selected>()` / `view<Targeted>()`.
+
+> **Mise à jour :** panneau gauche = **alliés seulement** (l'allié `Selected`, sinon l'allié survolé) ; panneau droit = **ennemis seulement** (l'ennemi `Targeted`, sinon l'ennemi survolé, avec la prévision si un allié est sélectionné, sinon ses attaques). Les deux puces suivantes décrivent l'ancienne règle.
+
+**Panneau gauche = « acteur »** — règle : *une entité a `Selected` ? on l'affiche ; sinon on affiche le survol.*
+- Bandeau tour / phase / Victoire / Défaite en haut.
+- Pas de `Selected` : affiche ce qui est **survolé** (pokémon + case), comme aujourd'hui.
+- Une entité `Selected` : on affiche **elle**, quoi que survole la souris. Ses attaques sont **cliquables** (équiper), l'équipée est encadrée, celles à 0 PP grisées. Ligne d'état : « Peut se déplacer ou attaquer », « Déplacé : attaque ou clic sur lui pour passer — clic droit annule ».
+
+**Panneau droit = « cible »** — règle : *une entité a `Selected` ? on affiche le survol ; sinon rien.*
+- Pas de `Selected` : panneau vide (seul « Dernier combat » reste affiché en bas).
+- `Selected` présent : affiche le pokémon / la case **survolés**. Si c'est un ennemi attaquable : **prévision** (« Charge : 6 dégâts, 100 % », PV après coup, riposte prévue ou non).
+- Une entité `Targeted` (ennemi cliqué) : elle prend la place du survol, avec la prévision et un bouton **Attaquer**.
+- En bas : « Dernier combat » (`LastCombat`) : touché / raté, dégâts, riposte, KO.
+
+**Validation de l'attaque** — pour ne pas que ce soit trop long : la prévision s'affiche déjà au **survol**. Le 1er clic sur l'ennemi le verrouille comme cible, le **2e clic sur le même ennemi** (ou le bouton Attaquer) lance l'attaque. Changer d'attaque dans le panneau gauche met la prévision à jour ; clic droit retire la cible (un 2e clic droit annule le déplacement). Concrètement 2 clics sur l'ennemi : rapide, et pas d'attaque par erreur.
+
+La cible n'est pas un état de la machine du pokémon : c'est le tag `Targeted` sur l'ennemi. `handleClick` sur un ennemi attaquable : s'il a déjà `Targeted` → `attack`, sinon → `setTarget`. Désélectionner retire aussi `Targeted`.
+
+Les rectangles cliquables (attaques à gauche, bouton Attaquer à droite) sont calculés par une fonction de layout partagée entre le dessin et le test de clic (`Interface::hitTest(registry, window, pixel)` → `{type, index}`), pour que dessin et clic ne divergent jamais.
+
+## Fichiers
+- nouveaux : `components/ActionComponents.hpp`, `ActionStateHelper.hpp/.cpp`, `AttackHelper.hpp/.cpp`, `CombatRules.hpp`
+- `components/PokemonComponents.hpp` (`equipped`, `Fainted`), `components/StageComponents.hpp` (`Outcome`, `LastCombat`)
+- `MouseHelper.cpp` : n'appelle plus que `handleClick` / `handleCancel` / clic panneau → `equipMove`
+- `RangeHelper.cpp` : portées selon l'état et l'attaque équipée
+- `PhaseHelper.cpp` : pose les machines, soin, ignore `Fainted`
+- `Layout.hpp` (deux panneaux), `CameraHelper.cpp` (viewport central), `StageComponents.hpp` (tags `Selected` / `Targeted`, `MouseInfo` sans `selectedPokemon`) ; `Renderer.cpp` / `PhaseHelper.cpp` / tests passent aux tags
+- `Interface.cpp` (deux panneaux, `hitTest`), `Game.cpp` (RNG en ctx, `unloadStage`), `CMakeLists.txt`, `tests/tests.cpp`, `docs/PLAN.md`
+
+## Vérification
+1. Tests :
+   - les 4 chemins de la machine ; transitions interdites refusées (bouger après avoir bougé ou attaqué, attaquer hors portée, attaquer avec 0 PP) ; `cancelMove` remet la case d'origine ; `End` pose `HasActed` ;
+   - `damage` : cas chiffré Évoli / Ratentif, bonus de case attaquant et défenseur, minimum 1, physique vs spéciale ;
+   - `resolve` avec graine fixe : PP −1, KO, riposte avec l'attaque équipée, pas de riposte hors portée ou si KO ;
+   - KO ennemi détruit, KO allié retiré puis restauré par `unloadStage` ; victoire et défaite ;
+   - soin en début de phase.
+   - cible : 1er clic sur un ennemi = cible sans attaquer, 2e clic = attaque ; clic droit retire la cible puis annule le déplacement ; `hitTest` renvoie bien l'attaque / le bouton sous un pixel donné.
+2. Rendu hors écran : survol sans sélection (gauche seulement), allié sélectionné + survol d'un ennemi (gauche verrouillée, prévision à droite), cible verrouillée avec bouton Attaquer.
+3. En jeu : déplacer Ouisticram, choisir Flammèche dans le panneau gauche, 2 clics sur un Ratentif à 2 cases (pas de riposte, Ratentif n'a que du contact), puis au corps à corps (riposte) ; vaincre les 3 Ratentif → « Victoire ».

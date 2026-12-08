@@ -1,5 +1,7 @@
 #include "pe/RangeHelper.hpp"
 
+#include "pe/AttackHelper.hpp"
+#include "pe/components/ActionComponents.hpp"
 #include "pe/components/MapComponents.hpp"
 #include "pe/components/MoveComponents.hpp"
 #include "pe/components/PokemonComponents.hpp"
@@ -107,21 +109,15 @@ std::vector<entt::entity> reachableTiles(entt::registry& registry, entt::entity 
 }
 
 std::vector<entt::entity> attackTiles(entt::registry& registry, entt::entity pokemon,
-                                      const std::vector<entt::entity>& from)
+                                      const std::vector<entt::entity>& from, entt::entity move)
 {
     const MapInfo* map = findMap(registry);
-    if (!map || !registry.all_of<PokemonMovePool>(pokemon))
+    if (!map || move == entt::null || !registry.all_of<MoveInfo>(move))
         return {};
 
     struct Range { int min, max; };
-    std::vector<Range> ranges;
-    const auto& pool = registry.get<PokemonMovePool>(pokemon);
-    for (int i = 0; i < pool.count; ++i) {
-        const auto& move = registry.get<MoveInfo>(pool.moves[i]);
-        ranges.push_back({move.rangeMin, move.rangeMax});
-    }
-    if (ranges.empty())
-        return {};
+    const auto& moveInfo = registry.get<MoveInfo>(move);
+    const std::vector<Range> ranges{{moveInfo.rangeMin, moveInfo.rangeMax}};
 
     const auto occ = occupancy(registry);
     std::vector<char> excluded(static_cast<size_t>(map->width) * map->height, 0);
@@ -168,11 +164,36 @@ void clearRanges(entt::registry& registry)
 void showRanges(entt::registry& registry, entt::entity pokemon)
 {
     clearRanges(registry);
-    const auto moveTiles = reachableTiles(registry, pokemon);
-    for (const auto tile : moveTiles)
-        registry.emplace<TileRange>(tile, TileRange::Kind::Move);
-    for (const auto tile : attackTiles(registry, pokemon, moveTiles))
-        registry.emplace<TileRange>(tile, TileRange::Kind::Attack);
+    if (!registry.valid(pokemon) || !registry.all_of<PokemonInfo>(pokemon))
+        return;
+
+    // Sans machine (ex. un ennemi) : comme Idle.
+    const auto* machine = registry.try_get<ActionStateMachine>(pokemon);
+    const ActionState state = machine ? machine->state : ActionState::Idle;
+    const entt::entity move = AttackHelper::equippedMove(registry, pokemon);
+
+    switch (state) {
+    case ActionState::Idle: {
+        // Bleu : ou il peut aller ; rouge : ce qu'il peut toucher depuis ces cases.
+        const auto moveTiles = reachableTiles(registry, pokemon);
+        for (const auto tile : moveTiles)
+            registry.emplace<TileRange>(tile, TileRange::Kind::Move);
+        for (const auto tile : attackTiles(registry, pokemon, moveTiles, move))
+            registry.emplace<TileRange>(tile, TileRange::Kind::Attack);
+        break;
+    }
+    case ActionState::Moved: {
+        // Deja deplace : seulement ce qu'il peut toucher depuis sa case actuelle.
+        const entt::entity here = registry.get<PokemonInfo>(pokemon).tile;
+        if (here == entt::null)
+            break;
+        for (const auto tile : attackTiles(registry, pokemon, {here}, move))
+            registry.emplace<TileRange>(tile, TileRange::Kind::Attack);
+        break;
+    }
+    case ActionState::End:
+        break;
+    }
 }
 
 } // namespace pe::RangeHelper

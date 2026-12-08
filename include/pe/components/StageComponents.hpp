@@ -12,20 +12,22 @@ struct StageEntity {};
 
 // --- Etat global, stocke dans registry.ctx() ---
 
+// Uniquement le survol : la selection et la cible sont les tags Selected / Targeted.
 struct MouseInfo {
     sf::Vector2i pixel;
     entt::entity hoveredTile = entt::null;
     entt::entity hoveredPokemon = entt::null;
-    entt::entity selectedPokemon = entt::null;
 };
 
 enum class Phase { Player, Enemy };
+enum class Outcome { None, Victory, Defeat };
 
 struct StageState {
     bool running = false;
     bool debugOverlay = false;    // F1
     Phase phase = Phase::Player;
     int turn = 1;
+    Outcome outcome = Outcome::None;
 };
 
 // Tag : ce pokemon a deja joue ce tour-ci.

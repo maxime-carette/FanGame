@@ -7,7 +7,10 @@
 
 namespace pe::RangeHelper {
 
-// Pose TileRange{Move} sur les cases de deplacement et TileRange{Attack} autour.
+// Pose les TileRange selon l'etat de l'ActionStateMachine du pokemon :
+//   Idle  : bleu = deplacement, rouge = portee de l'attaque equipee depuis ces cases
+//   Moved : rouge = portee de l'attaque equipee depuis sa case actuelle
+//   End   : rien
 void showRanges(entt::registry& registry, entt::entity pokemon);
 void clearRanges(entt::registry& registry);
 
@@ -15,9 +18,9 @@ void clearRanges(entt::registry& registry);
 // Murs/eau et ennemis bloquent ; un allie se traverse mais on ne peut pas s'y arreter.
 std::vector<entt::entity> reachableTiles(entt::registry& registry, entt::entity pokemon);
 
-// Cases a portee d'au moins une attaque depuis une des cases `from` (hors cases `from`).
+// Cases a portee de l'attaque `move` depuis une des cases `from` (hors cases `from`).
 std::vector<entt::entity> attackTiles(entt::registry& registry, entt::entity pokemon,
-                                      const std::vector<entt::entity>& from);
+                                      const std::vector<entt::entity>& from, entt::entity move);
 
 entt::entity tileAt(entt::registry& registry, sf::Vector2i cell); // entt::null si hors carte
 int distance(sf::Vector2i a, sf::Vector2i b);                     // Manhattan
