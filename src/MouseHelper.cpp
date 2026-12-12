@@ -26,17 +26,20 @@ std::optional<sf::Vector2i> pixelToCell(entt::registry& registry, const sf::Rend
                                         sf::Vector2i pixel)
 {
     auto maps = registry.view<MapInfo>();
-    if (maps.empty())
+    if (maps.empty()) {
         return std::nullopt;
+    }
     const auto& map = maps.get<MapInfo>(maps.front());
-    if (!Layout::isOnMapArea(window.getSize(), pixel))
+    if (!Layout::isOnMapArea(window.getSize(), pixel)) {
         return std::nullopt; // souris sur un panneau d'interface
+    }
 
     const sf::Vector2f world = window.mapPixelToCoords(pixel, CameraHelper::view(registry, window));
     const sf::Vector2i cell{static_cast<int>(std::floor(world.x / map.tileSize)),
                             static_cast<int>(std::floor(world.y / map.tileSize))};
-    if (cell.x < 0 || cell.y < 0 || cell.x >= map.width || cell.y >= map.height)
+    if (cell.x < 0 || cell.y < 0 || cell.x >= map.width || cell.y >= map.height) {
         return std::nullopt;
+    }
     return cell;
 }
 
@@ -52,11 +55,14 @@ entt::entity hoveredPokemon(entt::registry& registry)
 
 entt::entity pokemonOnTile(entt::registry& registry, entt::entity tile)
 {
-    if (tile == entt::null)
+    if (tile == entt::null) {
         return entt::null;
-    for (auto [entity, info] : registry.view<PokemonInfo>().each())
-        if (info.tile == tile)
+    }
+    for (auto [entity, info] : registry.view<PokemonInfo>().each()) {
+        if (info.tile == tile) {
             return entity;
+        }
+    }
     return entt::null;
 }
 
@@ -67,10 +73,11 @@ void onLeftClick(entt::registry& registry, const sf::RenderWindow& window)
     // Clic sur un panneau : attaque a equiper ou bouton Attaquer.
     if (!Layout::isOnMapArea(window.getSize(), mouse.pixel)) {
         const Interface::Hit hit = Interface::hitTest(registry, window.getSize(), mouse.pixel);
-        if (hit.kind == Interface::Hit::Kind::MoveSlot)
+        if (hit.kind == Interface::Hit::Kind::MoveSlot) {
             ActionStateHelper::equipMove(registry, ActionStateHelper::selected(registry), hit.index);
-        else if (hit.kind == Interface::Hit::Kind::AttackButton)
+        } else if (hit.kind == Interface::Hit::Kind::AttackButton) {
             ActionStateHelper::confirmAttack(registry);
+        }
         return;
     }
 

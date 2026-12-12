@@ -31,11 +31,8 @@ struct PokemonStats {
 
 // Pour l'instant : 1re frame de l'animation Idle, face bas.
 // texture == nullptr -> dessine comme un carre colore.
-struct PokemonSprite {
-    const sf::Texture* texture = nullptr;
-    sf::IntRect frame;
-    const sf::Texture* portrait = nullptr; // res/pokemon/XXXX/portrait*.png, pour l'interface
-};
+// Image sur la carte : composant Animator (AnimationComponents.hpp).
+// Portrait d'interface / dialogue : composant PokemonPortrait (PortraitComponents.hpp).
 
 struct PokemonMovePool {
     std::array<entt::entity, 4> moves{entt::null, entt::null, entt::null, entt::null};

@@ -25,9 +25,11 @@ const MapInfo* findMap(entt::registry& registry)
 std::unordered_map<entt::entity, entt::entity> occupancy(entt::registry& registry)
 {
     std::unordered_map<entt::entity, entt::entity> result;
-    for (auto [entity, info] : registry.view<PokemonInfo>().each())
-        if (info.tile != entt::null)
+    for (auto [entity, info] : registry.view<PokemonInfo>().each()) {
+        if (info.tile != entt::null) {
             result.emplace(info.tile, entity);
+        }
+    }
     return result;
 }
 
@@ -49,8 +51,9 @@ constexpr std::array<sf::Vector2i, 4> kDirections{{{0, -1}, {1, 0}, {0, 1}, {-1,
 entt::entity tileAt(entt::registry& registry, sf::Vector2i cell)
 {
     const MapInfo* map = findMap(registry);
-    if (!map || cell.x < 0 || cell.y < 0 || cell.x >= map->width || cell.y >= map->height)
+    if (!map || cell.x < 0 || cell.y < 0 || cell.x >= map->width || cell.y >= map->height) {
         return entt::null;
+    }
     return map->tiles[cell.y * map->width + cell.x];
 }
 
@@ -62,11 +65,13 @@ int distance(sf::Vector2i a, sf::Vector2i b)
 std::vector<entt::entity> reachableTiles(entt::registry& registry, entt::entity pokemon)
 {
     const MapInfo* map = findMap(registry);
-    if (!map || !registry.valid(pokemon) || !registry.all_of<PokemonInfo>(pokemon))
+    if (!map || !registry.valid(pokemon) || !registry.all_of<PokemonInfo>(pokemon)) {
         return {};
+    }
     const auto& info = registry.get<PokemonInfo>(pokemon);
-    if (info.tile == entt::null)
+    if (info.tile == entt::null) {
         return {};
+    }
 
     const auto occ = occupancy(registry);
     std::vector<int> cost(static_cast<size_t>(map->width) * map->height, -1);
@@ -82,27 +87,33 @@ std::vector<entt::entity> reachableTiles(entt::registry& registry, entt::entity 
         const sf::Vector2i current = frontier.front();
         frontier.pop();
         const int currentCost = cost[current.y * map->width + current.x];
-        if (currentCost >= info.movePoints)
+        if (currentCost >= info.movePoints) {
             continue;
+        }
 
         for (const auto& dir : kDirections) {
             const sf::Vector2i next = current + dir;
             const entt::entity tile = tileAt(registry, next);
-            if (tile == entt::null)
+            if (tile == entt::null) {
                 continue;
+            }
             const int index = next.y * map->width + next.x;
-            if (cost[index] != -1)
+            if (cost[index] != -1) {
                 continue;
-            if (isBlocked(registry.get<TileInfo>(tile).modifier))
+            }
+            if (isBlocked(registry.get<TileInfo>(tile).modifier)) {
                 continue;
+            }
             const entt::entity occupant = occupantOf(occ, tile);
-            if (occupant != entt::null && !sameSide(registry, pokemon, occupant))
+            if (occupant != entt::null && !sameSide(registry, pokemon, occupant)) {
                 continue; // un ennemi bloque le passage
+            }
 
             cost[index] = currentCost + 1;
             frontier.push(next);
-            if (occupant == entt::null)
+            if (occupant == entt::null) {
                 result.push_back(tile); // un allie se traverse mais on ne s'y arrete pas
+            }
         }
     }
     return result;
@@ -112,8 +123,9 @@ std::vector<entt::entity> attackTiles(entt::registry& registry, entt::entity pok
                                       const std::vector<entt::entity>& from, entt::entity move)
 {
     const MapInfo* map = findMap(registry);
-    if (!map || move == entt::null || !registry.all_of<MoveInfo>(move))
+    if (!map || move == entt::null || !registry.all_of<MoveInfo>(move)) {
         return {};
+    }
 
     struct Range { int min, max; };
     const auto& moveInfo = registry.get<MoveInfo>(move);
@@ -133,20 +145,25 @@ std::vector<entt::entity> attackTiles(entt::registry& registry, entt::entity pok
             for (int dy = -range.max; dy <= range.max; ++dy) {
                 for (int dx = -range.max; dx <= range.max; ++dx) {
                     const int d = std::abs(dx) + std::abs(dy);
-                    if (d < range.min || d > range.max)
+                    if (d < range.min || d > range.max) {
                         continue;
+                    }
                     const sf::Vector2i cell{o.x + dx, o.y + dy};
                     const entt::entity tile = tileAt(registry, cell);
-                    if (tile == entt::null)
+                    if (tile == entt::null) {
                         continue;
+                    }
                     const int index = cell.y * map->width + cell.x;
-                    if (excluded[index])
+                    if (excluded[index]) {
                         continue;
-                    if (isBlocked(registry.get<TileInfo>(tile).modifier))
+                    }
+                    if (isBlocked(registry.get<TileInfo>(tile).modifier)) {
                         continue;
+                    }
                     const entt::entity occupant = occupantOf(occ, tile);
-                    if (occupant != entt::null && sameSide(registry, pokemon, occupant))
+                    if (occupant != entt::null && sameSide(registry, pokemon, occupant)) {
                         continue; // on n'attaque pas un allie
+                    }
                     excluded[index] = 1;
                     result.push_back(tile);
                 }
@@ -164,8 +181,9 @@ void clearRanges(entt::registry& registry)
 void showRanges(entt::registry& registry, entt::entity pokemon)
 {
     clearRanges(registry);
-    if (!registry.valid(pokemon) || !registry.all_of<PokemonInfo>(pokemon))
+    if (!registry.valid(pokemon) || !registry.all_of<PokemonInfo>(pokemon)) {
         return;
+    }
 
     // Sans machine (ex. un ennemi) : comme Idle.
     const auto* machine = registry.try_get<ActionStateMachine>(pokemon);
@@ -176,19 +194,23 @@ void showRanges(entt::registry& registry, entt::entity pokemon)
     case ActionState::Idle: {
         // Bleu : ou il peut aller ; rouge : ce qu'il peut toucher depuis ces cases.
         const auto moveTiles = reachableTiles(registry, pokemon);
-        for (const auto tile : moveTiles)
+        for (const auto tile : moveTiles) {
             registry.emplace<TileRange>(tile, TileRange::Kind::Move);
-        for (const auto tile : attackTiles(registry, pokemon, moveTiles, move))
+        }
+        for (const auto tile : attackTiles(registry, pokemon, moveTiles, move)) {
             registry.emplace<TileRange>(tile, TileRange::Kind::Attack);
+        }
         break;
     }
     case ActionState::Moved: {
         // Deja deplace : seulement ce qu'il peut toucher depuis sa case actuelle.
         const entt::entity here = registry.get<PokemonInfo>(pokemon).tile;
-        if (here == entt::null)
+        if (here == entt::null) {
             break;
-        for (const auto tile : attackTiles(registry, pokemon, {here}, move))
+        }
+        for (const auto tile : attackTiles(registry, pokemon, {here}, move)) {
             registry.emplace<TileRange>(tile, TileRange::Kind::Attack);
+        }
         break;
     }
     case ActionState::End:

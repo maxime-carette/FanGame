@@ -1,12 +1,14 @@
 #include "pe/Game.hpp"
 
 #include "pe/ActionStateHelper.hpp"
+#include "pe/AnimationHelper.hpp"
 #include "pe/CameraHelper.hpp"
 #include "pe/Database.hpp"
 #include "pe/MapLoader.hpp"
 #include "pe/MouseHelper.hpp"
 #include "pe/PhaseHelper.hpp"
 #include "pe/PokemonFactory.hpp"
+#include "pe/PortraitHelper.hpp"
 #include "pe/RangeHelper.hpp"
 #include "pe/Renderer.hpp"
 #include "pe/Resources.hpp"
@@ -32,8 +34,9 @@ namespace {
 nlohmann::json readJson(const std::filesystem::path& path)
 {
     std::ifstream file(path);
-    if (!file)
+    if (!file) {
         throw std::runtime_error("Fichier introuvable : " + path.string());
+    }
     try {
         return nlohmann::json::parse(file);
     } catch (const nlohmann::json::exception& e) {
@@ -52,10 +55,12 @@ entt::entity walkableTile(entt::registry& registry, const nlohmann::json& j, con
     const int x = j.at("x").get<int>();
     const int y = j.at("y").get<int>();
     const entt::entity tile = RangeHelper::tileAt(registry, {x, y});
-    if (tile == entt::null)
+    if (tile == entt::null) {
         throw std::runtime_error(what + " hors de la carte en " + cellName(x, y));
-    if (isBlocked(registry.get<TileInfo>(tile).modifier))
+    }
+    if (isBlocked(registry.get<TileInfo>(tile).modifier)) {
         throw std::runtime_error(what + " sur un mur ou de l'eau en " + cellName(x, y));
+    }
     return tile;
 }
 
@@ -70,10 +75,18 @@ void placePokemon(entt::registry& registry, entt::entity pokemon, entt::entity t
 
 TileModifier parseBonus(const std::string& type)
 {
-    if (type == "attack")   return TileModifier::Attack;
-    if (type == "spAttack") return TileModifier::SpAttack;
-    if (type == "defense")  return TileModifier::Defense;
-    if (type == "heal")     return TileModifier::Heal;
+    if (type == "attack") {
+        return TileModifier::Attack;
+    }
+    if (type == "spAttack") {
+        return TileModifier::SpAttack;
+    }
+    if (type == "defense") {
+        return TileModifier::Defense;
+    }
+    if (type == "heal") {
+        return TileModifier::Heal;
+    }
     throw std::runtime_error("type de bonus inconnu '" + type + "' (attack, spAttack, defense, heal)");
 }
 
@@ -86,10 +99,11 @@ void handleEvents(entt::registry& registry, sf::RenderWindow& window)
             window.close();
         } else if (const auto* click = event->getIf<sf::Event::MouseButtonPressed>()) {
             MouseHelper::update(registry, window, click->position);
-            if (click->button == sf::Mouse::Button::Left)
+            if (click->button == sf::Mouse::Button::Left) {
                 MouseHelper::onLeftClick(registry, window);
-            else if (click->button == sf::Mouse::Button::Right)
+            } else if (click->button == sf::Mouse::Button::Right) {
                 MouseHelper::onRightClick(registry);
+            }
         } else if (const auto* wheel = event->getIf<sf::Event::MouseWheelScrolled>()) {
             CameraHelper::zoomAt(registry, wheel->delta);
         } else if (const auto* key = event->getIf<sf::Event::KeyPressed>()) {
@@ -106,6 +120,7 @@ void handleEvents(entt::registry& registry, sf::RenderWindow& window)
 void update(entt::registry& registry, sf::RenderWindow& window, float dt)
 {
     CameraHelper::update(registry, window, dt);
+    AnimationHelper::update(registry, dt);
     PhaseHelper::update(registry);
     // A chaque frame : la camera peut bouger alors que la souris reste immobile.
     MouseHelper::update(registry, window, sf::Mouse::getPosition(window));
@@ -118,8 +133,9 @@ void render(entt::registry& registry, sf::RenderWindow& window)
     Renderer::drawBackground(registry, window);
     Renderer::drawBonusMarkers(registry, window);
     Renderer::drawTileRanges(registry, window);
-    if (registry.ctx().get<StageState>().debugOverlay)
+    if (registry.ctx().get<StageState>().debugOverlay) {
         Renderer::drawDebugOverlay(registry, window);
+    }
     Renderer::drawCursor(registry, window);
     Renderer::drawPokemons(registry, window);
     Renderer::renderInterface(registry, window); // calque par-dessus le jeu
@@ -140,6 +156,7 @@ void initData(entt::registry& registry)
     ctx.emplace<UiResources>();
     ctx.emplace<LastCombat>();
     ctx.emplace<CombatRng>();
+    ctx.emplace<AnimationLibrary>();
     Resources::loadUiFont(registry, "res/font");
 }
 
@@ -181,17 +198,19 @@ void loadStage(entt::registry& registry, const std::vector<entt::entity>& roster
         resources.background.reset();
         if (std::filesystem::exists(backgroundPath)) {
             auto texture = std::make_unique<sf::Texture>();
-            if (!texture->loadFromFile(backgroundPath))
+            if (!texture->loadFromFile(backgroundPath)) {
                 throw std::runtime_error("impossible de lire " + backgroundPath.string());
+            }
             const sf::Vector2u expected(static_cast<unsigned>(terrain.width * tileSize),
                                         static_cast<unsigned>(terrain.height * tileSize));
-            if (texture->getSize() != expected)
+            if (texture->getSize() != expected) {
                 throw std::runtime_error(backgroundPath.string() + " fait " + std::to_string(texture->getSize().x) +
                                          "x" + std::to_string(texture->getSize().y) + " px, attendu " +
                                          std::to_string(expected.x) + "x" + std::to_string(expected.y) +
                                          " (terrain " + std::to_string(terrain.width) + "x" +
                                          std::to_string(terrain.height) + " cases de " +
                                          std::to_string(tileSize) + " px)");
+            }
             resources.background = std::move(texture);
         }
 
@@ -205,8 +224,9 @@ void loadStage(entt::registry& registry, const std::vector<entt::entity>& roster
 
         // Nos pokemon, dans l'ordre des spawns
         const auto& spawns = json.at("playerSpawns");
-        for (size_t i = 0; i < roster.size() && i < spawns.size(); ++i)
+        for (size_t i = 0; i < roster.size() && i < spawns.size(); ++i) {
             placePokemon(registry, roster[i], walkableTile(registry, spawns[i], "spawn joueur"), "spawn joueur");
+        }
 
         // Ennemis
         for (const auto& enemy : json.value("enemies", nlohmann::json::array())) {
@@ -248,8 +268,9 @@ void stageLoop(entt::registry& registry, sf::RenderWindow& window)
 void unloadStage(entt::registry& registry)
 {
     RangeHelper::clearRanges(registry);
-    for (auto [entity, info] : registry.view<PokemonInfo>().each())
+    for (auto [entity, info] : registry.view<PokemonInfo>().each()) {
         info.tile = entt::null;
+    }
 
     auto view = registry.view<StageEntity>();
     std::vector<entt::entity> toDestroy(view.begin(), view.end());
@@ -257,12 +278,18 @@ void unloadStage(entt::registry& registry)
 
     registry.ctx().get<StageResources>().background.reset();
     // Nos pokemon KO reviennent avec tous leurs PV apres le stage.
-    for (auto [entity, stats] : registry.view<PokemonStats, Fainted>().each())
+    for (auto [entity, stats] : registry.view<PokemonStats, Fainted>().each()) {
         stats.hp = stats.maxHp;
+        PortraitHelper::updateFromHealth(registry, entity); // quitte Pain
+    }
     registry.clear<Fainted>();
 
     registry.ctx().get<MouseInfo>() = {};
-    registry.clear<HasActed, ActionStateMachine, Selected, Targeted>();
+    registry.clear<HasActed, ActionStateMachine, Selected, Targeted, Fainting, BlocksInput>();
+    // Nos pokemon repartent en Idle (une chute interrompue ne doit pas rester figee).
+    for (auto [entity, animator] : registry.view<Animator, Playable>().each()) {
+        AnimationHelper::play(registry, entity, AnimId::Idle);
+    }
     registry.ctx().get<StageState>().running = false;
 }
 

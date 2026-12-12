@@ -47,15 +47,18 @@ FetchContent_MakeAvailable(SFML EnTT json pugixml)
 # ---------------------------------------------------------------------------
 add_library(pe_core STATIC
     src/ActionStateHelper.cpp
+    src/AnimationHelper.cpp
     src/AttackHelper.cpp
     src/CameraHelper.cpp
     src/Database.cpp
     src/Game.cpp
+    src/InputLock.cpp
     src/MapLoader.cpp
     src/MouseHelper.cpp
     src/Interface.cpp
     src/PhaseHelper.cpp
     src/PokemonFactory.cpp
+    src/PortraitHelper.cpp
     src/RangeHelper.cpp
     src/Renderer.cpp
     src/Resources.cpp)

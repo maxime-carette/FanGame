@@ -1,5 +1,7 @@
-﻿// Tests sans framework : chaque CHECK qui echoue affiche la ligne, le code de sortie = nb d'echecs.
+// Tests sans framework : chaque CHECK qui echoue affiche la ligne, le code de sortie = nb d'echecs.
 #include "pe/ActionStateHelper.hpp"
+#include "pe/AnimationHelper.hpp"
+#include "pe/InputLock.hpp"
 #include "pe/AttackHelper.hpp"
 #include "pe/Database.hpp"
 #include "pe/Interface.hpp"
@@ -8,6 +10,7 @@
 #include "pe/MouseHelper.hpp"
 #include "pe/PhaseHelper.hpp"
 #include "pe/PokemonFactory.hpp"
+#include "pe/PortraitHelper.hpp"
 #include "pe/RangeHelper.hpp"
 #include "pe/components/ActionComponents.hpp"
 #include "pe/components/CombatComponents.hpp"
@@ -57,11 +60,13 @@ static pe::MapLoader::Terrain terrainFrom(const std::vector<std::string>& rows)
     pe::MapLoader::Terrain t;
     t.height = static_cast<int>(rows.size());
     t.width = static_cast<int>(rows[0].size());
-    for (const auto& row : rows)
-        for (char c : row)
+    for (const auto& row : rows) {
+        for (char c : row) {
             t.cells.push_back(c == '#' ? pe::TileModifier::Wall
                               : c == '~' ? pe::TileModifier::Water
                                          : pe::TileModifier::None);
+        }
+    }
     return t;
 }
 
@@ -75,8 +80,9 @@ static entt::entity addPokemon(entt::registry& r, int x, int y, int movePoints, 
     pe::PokemonMovePool pool;
     pool.moves[pool.count++] = move;
     r.emplace<pe::PokemonMovePool>(e, pool);
-    if (playable)
+    if (playable) {
         r.emplace<pe::Playable>(e);
+    }
     return e;
 }
 
@@ -106,8 +112,9 @@ static void testRanges()
         const auto tiles = pe::RangeHelper::reachableTiles(r, p);
         CHECK(tiles.size() == 5); // tout sauf l'eau (le coin haut-droit coute 4 en contournant)
         bool hasWater = false;
-        for (auto t : tiles)
+        for (auto t : tiles) {
             hasWater |= r.get<pe::TileInfo>(t).modifier == pe::TileModifier::Water;
+        }
         CHECK(!hasWater);
     }
     {   // Ennemi : bloque le passage
@@ -155,8 +162,9 @@ static void testRanges()
         const auto p = addPokemon(r, 0, 0, 1, true, 1, 1);
         pe::RangeHelper::showRanges(r, p);
         size_t moveCount = 0, attackCount = 0;
-        for (auto [e, range] : r.view<pe::TileRange>().each())
+        for (auto [e, range] : r.view<pe::TileRange>().each()) {
             (range.kind == pe::TileRange::Kind::Move ? moveCount : attackCount)++;
+        }
         CHECK(moveCount == 2);
         CHECK(attackCount == 1);
         pe::RangeHelper::clearRanges(r);
@@ -200,7 +208,7 @@ static void testStage(const fs::path& tmp)
     for (auto p : roster) {
         CHECK(r.all_of<pe::Playable>(p));
         CHECK(r.get<pe::PokemonInfo>(p).level == 5);
-        CHECK(r.get<pe::PokemonSprite>(p).texture != nullptr); // sprites Donjon Mystere trouves
+        CHECK(r.get<pe::Animator>(p).catalog != nullptr); // animations Donjon Mystere trouvees
     }
     const size_t rosterMoves = r.view<pe::MoveInfo>().size();
     CHECK(rosterMoves == 14);
@@ -209,8 +217,9 @@ static void testStage(const fs::path& tmp)
     CHECK(r.view<pe::MapInfo>().size() == 1);
     CHECK(r.view<pe::TileInfo>().size() == 150);
     CHECK(r.view<pe::PokemonInfo>().size() == 7);
-    for (auto p : roster)
+    for (auto p : roster) {
         CHECK(r.get<pe::PokemonInfo>(p).tile != entt::null);
+    }
 
     pe::unloadStage(r);
     CHECK(r.view<pe::MapInfo>().empty());
@@ -319,8 +328,9 @@ static void testActions()
     const auto evoli = roster[0], gobou = roster[1], ouisti = roster[2], brindi = roster[3];
 
     // Tous les allies commencent en Idle
-    for (auto p : roster)
+    for (auto p : roster) {
         CHECK(ash::stateOf(r, p) == ActionState::Idle);
+    }
     CHECK(ash::canMove(r, evoli) && ash::canEnd(r, evoli));
 
     // Selection : tag Selected unique
@@ -340,8 +350,9 @@ static void testActions()
     CHECK(!ash::moveTo(r, evoli, tileAt(r, 3, 9)));      // pas deux deplacements
     {   // en Moved : plus de bleu, seulement du rouge autour de sa case
         bool anyBlue = false;
-        for (auto [e, range] : r.view<pe::TileRange>().each())
+        for (auto [e, range] : r.view<pe::TileRange>().each()) {
             anyBlue |= range.kind == pe::TileRange::Kind::Move;
+        }
         CHECK(!anyBlue);
     }
     ash::handleCancel(r);
@@ -402,8 +413,9 @@ static void testActions()
     CHECK(ash::selected(r) == entt::null);
     pe::PhaseHelper::update(r);
     CHECK(r.ctx().get<pe::StageState>().turn == 2);
-    for (auto p : roster)
+    for (auto p : roster) {
         CHECK(ash::stateOf(r, p) == ActionState::Idle);
+    }
     CHECK(r.view<pe::HasActed>().empty());
 
     // Une attaque sans PP ne peut pas etre equipee
@@ -501,8 +513,9 @@ static void testCombat()
     CHECK(!r.all_of<pe::ActionStateMachine>(evoli)); // un KO ne rejoue pas
 
     // Victoire : on met KO les deux Ratentif restants
-    for (auto enemy : {ratentif3, pokemonAt(r, 7, 3)})
+    for (auto enemy : {ratentif3, pokemonAt(r, 7, 3)}) {
         ah::knockOut(r, enemy);
+    }
     ah::checkOutcome(r);
     CHECK(r.ctx().get<pe::StageState>().outcome == pe::Outcome::Victory);
     CHECK(!pe::ActionStateHelper::inputEnabled(r));
@@ -515,8 +528,9 @@ static void testCombat()
     // Defaite : tous les allies KO
     pe::loadStage(r, roster, "res/stage/01/map.json");
     CHECK(r.ctx().get<pe::StageState>().outcome == pe::Outcome::None);
-    for (auto p : roster)
+    for (auto p : roster) {
         ah::knockOut(r, p);
+    }
     ah::checkOutcome(r);
     CHECK(r.ctx().get<pe::StageState>().outcome == pe::Outcome::Defeat);
     pe::unloadStage(r);
@@ -554,6 +568,183 @@ static void testInterfaceHitTest()
     pe::unloadStage(r);
 }
 
+static void testPortraits()
+{
+    std::cout << "Portraits / expressions\n";
+    entt::registry r;
+    std::vector<entt::entity> roster;
+    startStage(r, roster);
+    namespace ph = pe::PortraitHelper;
+    using pe::Expression;
+    const auto evoli = roster[0], gobou = roster[1];
+    const auto ratentif4 = pokemonAt(r, 5, 2);
+    auto current = [&](entt::entity e) { return r.get<pe::PokemonPortrait>(e).current; };
+
+    // Detection des cases dessinees
+    CHECK(ph::hasExpression(r, gobou, Expression::Normal));
+    CHECK(ph::hasExpression(r, gobou, Expression::Happy));
+    CHECK(ph::hasExpression(r, gobou, Expression::Determined));
+    CHECK(!ph::hasExpression(r, gobou, Expression::Special0)); // case vide de sa planche
+    CHECK(!ph::hasExpression(r, ratentif4, Expression::Pain)); // Ratentif n'a que Normal
+
+    // setExpression + rectangle dans la planche (Angry = colonne 3, ligne 0)
+    CHECK(ph::setExpression(r, gobou, Expression::Angry));
+    CHECK(current(gobou) == Expression::Angry);
+    const auto face = ph::currentFace(r, gobou);
+    CHECK(face && face->rect.position == sf::Vector2i(120, 0) && face->rect.size == sf::Vector2i(40, 40));
+    // Expression absente -> Normal
+    CHECK(!ph::setExpression(r, gobou, Expression::Special0));
+    CHECK(current(gobou) == Expression::Normal);
+
+    // Noms des JSON
+    for (std::size_t i = 0; i < pe::kExpressionCount; ++i) {
+        const auto e = static_cast<Expression>(i);
+        CHECK(ph::fromString(ph::toString(e)) == e);
+    }
+    CHECK(ph::fromString("determined") == Expression::Determined);
+    CHECK(!ph::fromString("inconnu").has_value());
+
+    // Attaque qui laisse le defenseur au-dessus du quart : reste Normal
+    teleport(r, gobou, 5, 3);
+    const auto tackle = pe::AttackHelper::equippedMove(r, ratentif4);
+    pe::AttackHelper::resolve(r, ratentif4, tackle, gobou);   // Gobou 20 -> 17
+    CHECK(current(gobou) == Expression::Normal);
+    // ... sous le quart (3 degats : 7 -> 4, et 4 * 4 < 20) : Pain
+    r.get<pe::PokemonStats>(gobou).hp = 7;
+    pe::AttackHelper::resolve(r, ratentif4, tackle, gobou);
+    CHECK(r.get<pe::PokemonStats>(gobou).hp == 4);
+    CHECK(current(gobou) == Expression::Pain);
+
+    // Riposte qui fait passer l'attaquant sous le quart : Pain pour lui
+    teleport(r, evoli, 4, 2);
+    r.get<pe::PokemonStats>(evoli).hp = 7;
+    r.get<pe::PokemonStats>(ratentif4).hp = 17;
+    const auto result = pe::AttackHelper::resolve(r, evoli, pe::AttackHelper::equippedMove(r, evoli), ratentif4);
+    CHECK(result.countered && result.counterHit);
+    CHECK(current(evoli) == Expression::Pain);
+
+    // Pokemon sans Pain : sous le quart, il reste Normal
+    r.get<pe::PokemonStats>(ratentif4).hp = 1;
+    pe::PortraitHelper::updateFromHealth(r, ratentif4);
+    CHECK(current(ratentif4) == Expression::Normal);
+
+    // Soin de case qui repasse au-dessus du quart : retour a Normal (Gobou 4 -> 6, 6 * 4 >= 20)
+    teleport(r, gobou, 1, 9);
+    pe::PhaseHelper::startPlayerPhase(r);
+    CHECK(r.get<pe::PokemonStats>(gobou).hp == 6);
+    CHECK(current(gobou) == Expression::Normal);
+
+    // Une autre expression (posee par un dialogue) n'est pas ecrasee par le retour a la normale
+    ph::setExpression(r, gobou, Expression::Angry);
+    ph::updateFromHealth(r, gobou);
+    CHECK(current(gobou) == Expression::Angry);
+
+    // Fin de stage : un KO revient avec tous ses PV et quitte Pain
+    pe::AttackHelper::knockOut(r, evoli);
+    pe::unloadStage(r);
+    CHECK(current(evoli) == Expression::Normal);
+}
+
+static void testAnimations()
+{
+    std::cout << "Animations / blocage\n";
+    entt::registry r;
+    std::vector<entt::entity> roster;
+    startStage(r, roster);
+    namespace anim = pe::AnimationHelper;
+    namespace ash = pe::ActionStateHelper;
+    using pe::AnimId;
+    const auto evoli = roster[0], gobou = roster[1];
+    auto& gobouAnim = r.get<pe::Animator>(gobou);
+
+    // Catalogues : lus dans AnimData.xml, un par espece
+    const auto* evoliCat = r.get<pe::Animator>(evoli).catalog;
+    for (auto id : {AnimId::Idle, AnimId::Walk, AnimId::Faint, AnimId::Hop}) {
+        CHECK(evoliCat->clips[static_cast<size_t>(id)].has_value());
+    }
+    const auto& walk = *evoliCat->clips[static_cast<size_t>(AnimId::Walk)];
+    CHECK(walk.frameSize == sf::Vector2i(40, 48) && walk.durations.size() == 7 && walk.loop);
+    const auto r3 = pokemonAt(r, 2, 2), r4 = pokemonAt(r, 5, 2), r5 = pokemonAt(r, 7, 3);
+    CHECK(!anim::has(r, r4, AnimId::Faint));                                     // Ratentif n'a pas Faint
+    CHECK(r.get<pe::Animator>(r3).catalog == r.get<pe::Animator>(r4).catalog);    // meme catalogue partage
+    CHECK(r.get<pe::Animator>(r4).catalog == r.get<pe::Animator>(r5).catalog);
+
+    // Animator : Idle de Gobou = 38,2,2,5,3,3,2 (1/60 s)
+    CHECK(gobouAnim.current == AnimId::Idle && gobouAnim.frame == 0);
+    anim::update(r, 0.60f);
+    CHECK(gobouAnim.frame == 0);
+    anim::update(r, 0.05f);   // 0.65 s > 38/60
+    CHECK(gobouAnim.frame == 1);
+    CHECK(anim::currentFrameRect(r, gobou) == sf::IntRect({24, 0}, {24, 40})); // colonne 1, ligne Bas
+    anim::update(r, 0.30f);   // 0.95 s > 55/60 : Idle boucle
+    CHECK(gobouAnim.current == AnimId::Idle && gobouAnim.frame == 0);
+
+    // Animation absente -> Idle
+    anim::play(r, r4, AnimId::Faint);
+    CHECK(r.get<pe::Animator>(r4).current == AnimId::Idle);
+
+    // Hop a la selection : ne bloque pas, revient a Idle
+    clickCell(r, 4, 13);
+    CHECK(gobouAnim.current == AnimId::Hop);
+    CHECK(ash::inputEnabled(r));
+    clickCell(r, 4, 11);                       // on peut deplacer pendant le saut
+    CHECK(ash::stateOf(r, gobou) == pe::ActionState::Moved);
+    anim::update(r, 0.5f);                     // Hop = 24/60 s
+    CHECK(gobouAnim.current == AnimId::Idle);
+    ash::handleCancel(r);
+    ash::deselect(r);
+
+    // Regle globale : une entite avec BlocksInput bloque tout
+    const auto lock = r.create();
+    r.emplace<pe::BlocksInput>(lock);
+    CHECK(pe::InputLock::isLocked(r) && !ash::inputEnabled(r));
+    clickCell(r, 3, 12);
+    CHECK(ash::selected(r) == entt::null);
+    CHECK(!ash::equipMove(r, evoli, 1));
+    for (auto p : roster) {
+        r.emplace_or_replace<pe::HasActed>(p);
+    }
+    pe::PhaseHelper::update(r);
+    CHECK(r.ctx().get<pe::StageState>().phase == pe::Phase::Player); // pas de changement de phase
+    r.destroy(lock);
+    CHECK(!pe::InputLock::isLocked(r));
+    CHECK(ash::equipMove(r, evoli, 1));
+    pe::PhaseHelper::update(r);
+    CHECK(r.ctx().get<pe::StageState>().phase == pe::Phase::Enemy);
+    pe::PhaseHelper::update(r);                // retour phase joueur, tour 2
+
+    // KO d'un allie qui a Faint : hors carte tout de suite, dessine et bloquant pendant la chute
+    pe::AttackHelper::knockOut(r, evoli);
+    CHECK(r.get<pe::PokemonInfo>(evoli).tile == entt::null && r.all_of<pe::Fainted>(evoli));
+    CHECK(r.all_of<pe::Fainting>(evoli) && r.get<pe::Animator>(evoli).current == AnimId::Faint);
+    CHECK(!ash::inputEnabled(r));
+    anim::update(r, 0.3f);                     // Faint = 34/60 s
+    CHECK(r.all_of<pe::Fainting>(evoli));
+    anim::update(r, 0.4f);
+    CHECK(!r.all_of<pe::Fainting>(evoli) && !pe::InputLock::isLocked(r));
+    CHECK(r.valid(evoli) && ash::inputEnabled(r));
+
+    // KO d'un Ratentif (sans Faint) : detruit tout de suite, rien ne bloque
+    pe::AttackHelper::knockOut(r, r4);
+    CHECK(!r.valid(r4) && !pe::InputLock::isLocked(r));
+
+    // Ennemi avec Faint (un Evoli ennemi) : reste valide pendant la chute, puis detruit
+    const auto foe = pe::PokemonFactory::createPokemon(r, 133, 3);
+    pe::PokemonFactory::markStageEntity(r, foe);
+    teleport(r, foe, 8, 12);
+    pe::AttackHelper::knockOut(r, foe);
+    CHECK(r.valid(foe) && pe::InputLock::isLocked(r));
+    // La victoire se calcule des le coup, meme pendant la chute
+    pe::AttackHelper::knockOut(r, r3);
+    pe::AttackHelper::knockOut(r, r5);
+    pe::AttackHelper::checkOutcome(r);
+    CHECK(r.ctx().get<pe::StageState>().outcome == pe::Outcome::Victory);
+    anim::update(r, 1.f);
+    CHECK(!r.valid(foe) && !pe::InputLock::isLocked(r));
+
+    pe::unloadStage(r);
+}
+
 int main()
 {
     std::cout << std::unitbuf;
@@ -570,15 +761,18 @@ int main()
         testActions();
         testCombat();
         testInterfaceHitTest();
+        testPortraits();
+        testAnimations();
     } catch (const std::exception& e) {
         std::cerr << "Exception inattendue : " << e.what() << '\n';
         ++g_failures;
     }
 
     fs::remove_all(tmp);
-    if (g_failures == 0)
+    if (g_failures == 0) {
         std::cout << "Tous les tests passent.\n";
-    else
+    } else {
         std::cout << g_failures << " echec(s).\n";
+    }
     return g_failures;
 }

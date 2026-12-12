@@ -1,5 +1,6 @@
 #include "pe/Renderer.hpp"
 
+#include "pe/AnimationHelper.hpp"
 #include "pe/Resources.hpp"
 #include "pe/components/ActionComponents.hpp"
 #include "pe/components/MapComponents.hpp"
@@ -56,8 +57,9 @@ sf::Color bonusColor(TileModifier modifier)
 void drawBackground(entt::registry& registry, sf::RenderTarget& target)
 {
     const MapInfo* map = findMap(registry);
-    if (!map)
+    if (!map) {
         return;
+    }
 
     if (const auto* res = registry.ctx().find<StageResources>(); res && res->background) {
         target.draw(sf::Sprite(*res->background));
@@ -68,10 +70,11 @@ void drawBackground(entt::registry& registry, sf::RenderTarget& target)
     const float ts = static_cast<float>(map->tileSize);
     for (auto [entity, tile] : registry.view<TileInfo>().each()) {
         sf::Color color{90, 170, 70};
-        if (tile.modifier == TileModifier::Wall)
+        if (tile.modifier == TileModifier::Wall) {
             color = {130, 95, 60};
-        else if (tile.modifier == TileModifier::Water)
+        } else if (tile.modifier == TileModifier::Water) {
             color = {60, 130, 220};
+        }
         drawTileRect(target, tileOrigin(tile, map->tileSize), ts, 0.f, color, sf::Color(0, 0, 0, 40), 1.f);
     }
 }
@@ -79,13 +82,15 @@ void drawBackground(entt::registry& registry, sf::RenderTarget& target)
 void drawBonusMarkers(entt::registry& registry, sf::RenderTarget& target)
 {
     const MapInfo* map = findMap(registry);
-    if (!map)
+    if (!map) {
         return;
+    }
     const float ts = static_cast<float>(map->tileSize);
     for (auto [entity, tile] : registry.view<TileInfo>().each()) {
         const sf::Color color = bonusColor(tile.modifier);
-        if (color == sf::Color::Transparent)
+        if (color == sf::Color::Transparent) {
             continue;
+        }
         sf::Color fill = color;
         fill.a = 70;
         sf::Color outline = color;
@@ -97,8 +102,9 @@ void drawBonusMarkers(entt::registry& registry, sf::RenderTarget& target)
 void drawTileRanges(entt::registry& registry, sf::RenderTarget& target)
 {
     const MapInfo* map = findMap(registry);
-    if (!map)
+    if (!map) {
         return;
+    }
     const float ts = static_cast<float>(map->tileSize);
     for (auto [entity, tile, range] : registry.view<TileInfo, TileRange>().each()) {
         const bool move = range.kind == TileRange::Kind::Move;
@@ -111,90 +117,120 @@ void drawTileRanges(entt::registry& registry, sf::RenderTarget& target)
 void drawCursor(entt::registry& registry, sf::RenderTarget& target)
 {
     const MapInfo* map = findMap(registry);
-    if (!map)
+    if (!map) {
         return;
+    }
     const float ts = static_cast<float>(map->tileSize);
     const auto& mouse = registry.ctx().get<MouseInfo>();
 
     // Cadre jaune : l'allie selectionne ; cadre rouge epais : la cible verrouillee.
-    for (auto [entity, info] : registry.view<PokemonInfo, Selected>().each())
-        if (info.tile != entt::null)
+    for (auto [entity, info] : registry.view<PokemonInfo, Selected>().each()) {
+        if (info.tile != entt::null) {
             drawTileRect(target, tileOrigin(registry.get<TileInfo>(info.tile), map->tileSize), ts, 0.f,
                          sf::Color::Transparent, sf::Color(255, 220, 60), 2.f);
-    for (auto [entity, info] : registry.view<PokemonInfo, Targeted>().each())
-        if (info.tile != entt::null)
+        }
+    }
+    for (auto [entity, info] : registry.view<PokemonInfo, Targeted>().each()) {
+        if (info.tile != entt::null) {
             drawTileRect(target, tileOrigin(registry.get<TileInfo>(info.tile), map->tileSize), ts, 0.f,
                          sf::Color(255, 40, 40, 60), sf::Color(255, 60, 60), 2.f);
-    if (mouse.hoveredTile != entt::null)
+        }
+    }
+    if (mouse.hoveredTile != entt::null) {
         drawTileRect(target, tileOrigin(registry.get<TileInfo>(mouse.hoveredTile), map->tileSize), ts, 0.f,
                      sf::Color(255, 255, 255, 40), sf::Color::White, 1.f);
+    }
 }
 
-void drawPokemons(entt::registry& registry, sf::RenderTarget& target)
+// Case ou le pokemon est dessine : sa case, ou celle ou il tombe (Fainting).
+static entt::entity drawTile(entt::registry& registry, entt::entity pokemon)
+{
+    if (const auto* fainting = registry.try_get<Fainting>(pokemon)) {
+        return fainting->tile;
+    }
+    return registry.get<PokemonInfo>(pokemon).tile;
+}
+
+void drawPokemon(entt::registry& registry, entt::entity pokemon, sf::RenderTarget& target)
 {
     const MapInfo* map = findMap(registry);
-    if (!map)
+    const entt::entity tile = drawTile(registry, pokemon);
+    if (!map || tile == entt::null) {
         return;
+    }
     const float ts = static_cast<float>(map->tileSize);
+    const sf::Vector2i cell = registry.get<TileInfo>(tile).pos;
+    const bool playable = registry.all_of<Playable>(pokemon);
+    const bool acted = registry.all_of<HasActed>(pokemon);
 
-    struct Item { entt::entity entity; sf::Vector2i pos; };
-    std::vector<Item> items;
-    for (auto [entity, info, sprite] : registry.view<PokemonInfo, PokemonSprite>().each())
-        if (info.tile != entt::null)
-            items.push_back({entity, registry.get<TileInfo>(info.tile).pos});
-    // Du haut vers le bas : ceux du dessous passent devant.
-    std::sort(items.begin(), items.end(), [](const Item& a, const Item& b) {
-        return a.pos.y != b.pos.y ? a.pos.y < b.pos.y : a.pos.x < b.pos.x;
-    });
+    // 1. Ou : point d'appui au sol, centre horizontal, aux 2/3 de la case.
+    const sf::Vector2f ground{cell.x * ts + ts / 2.f, cell.y * ts + ts * 2.f / 3.f};
 
-    for (const auto& item : items) {
-        const auto& sprite = registry.get<PokemonSprite>(item.entity);
-        const bool playable = registry.all_of<Playable>(item.entity);
-        const bool acted = registry.all_of<HasActed>(item.entity);
-        const sf::Color tint = acted ? sf::Color(130, 130, 130) : sf::Color::White; // grise s'il a joue
-        // Point d'appui au sol : centre horizontal, aux 2/3 de la case.
-        const sf::Vector2f ground{item.pos.x * ts + ts / 2.f, item.pos.y * ts + ts * 2.f / 3.f};
-
-        // Ombre coloree : bleu = joueur, rouge = ennemi.
+    // Ombre coloree : bleu = joueur, rouge = ennemi (pas pendant la chute).
+    if (!registry.all_of<Fainting>(pokemon)) {
         sf::CircleShape shadow(ts * 0.38f);
         shadow.setOrigin({shadow.getRadius(), shadow.getRadius()});
         shadow.setScale({1.f, 0.45f});
         shadow.setPosition(ground);
         shadow.setFillColor(playable ? sf::Color(40, 90, 255, 150) : sf::Color(230, 40, 40, 150));
         target.draw(shadow);
+    }
 
-        if (sprite.texture) {
-            sf::Sprite s(*sprite.texture, sprite.frame);
-            // Dans les sprites Donjon Mystere, l'ombre est ~4 px sous le centre de la frame.
-            s.setOrigin({sprite.frame.size.x / 2.f, sprite.frame.size.y / 2.f + 4.f});
-            s.setPosition(ground);
-            s.setColor(tint);
-            target.draw(s);
-        } else {
-            sf::RectangleShape body({ts * 0.6f, ts * 0.8f});
-            body.setOrigin({ts * 0.3f, ts * 0.8f});
-            body.setPosition(ground);
-            body.setFillColor(acted ? sf::Color(110, 110, 110)
-                              : playable ? sf::Color(70, 120, 255) : sf::Color(230, 70, 70));
-            target.draw(body);
+    // 2. Quelle image : celle que l'Animator indique (colonne = image, ligne = direction).
+    const AnimationClip* clip = AnimationHelper::currentClip(registry, pokemon);
+    if (clip) {
+        const sf::IntRect frame = AnimationHelper::currentFrameRect(registry, pokemon);
+        sf::Sprite s(*clip->sheet, frame);
+        // 3. Comment : dans les sprites Donjon Mystere, le sol est ~4 px sous le centre de l'image.
+        s.setOrigin({frame.size.x / 2.f, frame.size.y / 2.f + 4.f});
+        s.setPosition(ground);
+        s.setColor(acted ? sf::Color(130, 130, 130) : sf::Color::White); // grise s'il a joue
+        target.draw(s);
+    } else {
+        sf::RectangleShape body({ts * 0.6f, ts * 0.8f});
+        body.setOrigin({ts * 0.3f, ts * 0.8f});
+        body.setPosition(ground);
+        body.setFillColor(acted ? sf::Color(110, 110, 110)
+                          : playable ? sf::Color(70, 120, 255) : sf::Color(230, 70, 70));
+        target.draw(body);
+    }
+}
+
+void drawPokemons(entt::registry& registry, sf::RenderTarget& target)
+{
+    struct Item { entt::entity entity; sf::Vector2i pos; };
+    std::vector<Item> items;
+    for (auto [entity, info] : registry.view<PokemonInfo>().each()) {
+        const entt::entity tile = drawTile(registry, entity);
+        if (tile != entt::null) {
+            items.push_back({entity, registry.get<TileInfo>(tile).pos});
         }
+    }
+    // Du haut vers le bas : ceux du dessous passent devant.
+    std::sort(items.begin(), items.end(), [](const Item& a, const Item& b) {
+        return a.pos.y != b.pos.y ? a.pos.y < b.pos.y : a.pos.x < b.pos.x;
+    });
+    for (const auto& item : items) {
+        drawPokemon(registry, item.entity, target);
     }
 }
 
 void drawDebugOverlay(entt::registry& registry, sf::RenderTarget& target)
 {
     const MapInfo* map = findMap(registry);
-    if (!map)
+    if (!map) {
         return;
+    }
     const float ts = static_cast<float>(map->tileSize);
 
     for (auto [entity, tile] : registry.view<TileInfo>().each()) {
-        if (tile.modifier == TileModifier::Wall)
+        if (tile.modifier == TileModifier::Wall) {
             drawTileRect(target, tileOrigin(tile, map->tileSize), ts, 0.f, sf::Color(255, 0, 0, 70),
                          sf::Color::Transparent, 0.f);
-        else if (tile.modifier == TileModifier::Water)
+        } else if (tile.modifier == TileModifier::Water) {
             drawTileRect(target, tileOrigin(tile, map->tileSize), ts, 0.f, sf::Color(0, 255, 255, 70),
                          sf::Color::Transparent, 0.f);
+        }
     }
 
     sf::VertexArray grid(sf::PrimitiveType::Lines);

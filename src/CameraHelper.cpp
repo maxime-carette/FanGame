@@ -23,8 +23,9 @@ CameraInfo* findCamera(entt::registry& registry)
 sf::Vector2f mapSize(entt::registry& registry)
 {
     auto view = registry.view<MapInfo>();
-    if (view.empty())
+    if (view.empty()) {
         return {0.f, 0.f};
+    }
     const auto& map = view.get<MapInfo>(view.front());
     return {static_cast<float>(map.width * map.tileSize), static_cast<float>(map.height * map.tileSize)};
 }
@@ -38,8 +39,9 @@ sf::Vector2f viewSize(const CameraInfo& camera, sf::Vector2u size)
 // Ne jamais montrer hors de la carte ; si la carte est plus petite que la vue, on la centre.
 float clampAxis(float center, float mapLength, float viewLength)
 {
-    if (mapLength <= viewLength)
+    if (mapLength <= viewLength) {
         return mapLength / 2.f;
+    }
     return std::clamp(center, viewLength / 2.f, mapLength - viewLength / 2.f);
 }
 
@@ -63,8 +65,9 @@ entt::entity createCamera(entt::registry& registry)
 void update(entt::registry& registry, const sf::RenderWindow& window, float dt)
 {
     CameraInfo* camera = findCamera(registry);
-    if (!camera)
+    if (!camera) {
         return;
+    }
 
     if (window.hasFocus()) {
         const sf::Vector2i mouse = sf::Mouse::getPosition(window);
@@ -75,14 +78,16 @@ void update(entt::registry& registry, const sf::RenderWindow& window, float dt)
         if (Layout::isOnMapArea(size, mouse)) {
             const float mx = static_cast<float>(mouse.x);
             sf::Vector2f dir;
-            if (mx < left + camera->edgeMargin)
+            if (mx < left + camera->edgeMargin) {
                 dir.x = -1.f;
-            else if (mx > right - camera->edgeMargin)
+            } else if (mx > right - camera->edgeMargin) {
                 dir.x = 1.f;
-            if (mouse.y < camera->edgeMargin)
+            }
+            if (mouse.y < camera->edgeMargin) {
                 dir.y = -1.f;
-            else if (mouse.y > static_cast<float>(size.y) - camera->edgeMargin)
+            } else if (mouse.y > static_cast<float>(size.y) - camera->edgeMargin) {
                 dir.y = 1.f;
+            }
             camera->center += dir * camera->scrollSpeed * dt;
         }
     }
@@ -92,15 +97,17 @@ void update(entt::registry& registry, const sf::RenderWindow& window, float dt)
 
 void zoomAt(entt::registry& registry, float delta)
 {
-    if (CameraInfo* camera = findCamera(registry))
+    if (CameraInfo* camera = findCamera(registry)) {
         camera->zoom = std::clamp(camera->zoom * std::pow(1.1f, delta), camera->minZoom, camera->maxZoom);
+    }
 }
 
 sf::View view(entt::registry& registry, const sf::RenderTarget& target)
 {
     const CameraInfo* camera = findCamera(registry);
-    if (!camera)
+    if (!camera) {
         return target.getDefaultView();
+    }
     const sf::Vector2u windowSize = target.getSize();
     const sf::Vector2f size = viewSize(*camera, windowSize);
     sf::View result(clampedCenter(*camera, mapSize(registry), size), size);

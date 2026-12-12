@@ -9,6 +9,7 @@
 #include "pe/ActionStateHelper.hpp"
 #include "pe/AttackHelper.hpp"
 #include "pe/Layout.hpp"
+#include "pe/PortraitHelper.hpp"
 #include "pe/Renderer.hpp"
 #include "pe/Resources.hpp"
 #include "pe/components/ActionComponents.hpp"
@@ -32,7 +33,6 @@ namespace {
 // --- Placement (partage entre dessin et clic) ------------------------------
 
 constexpr float kPadding = 16.f;
-constexpr int kPortraitSize = 40; // les portraits Donjon Mystere sont des planches de 40x40
 
 // Panneau gauche
 constexpr float kBannerHeight = 64.f;
@@ -85,8 +85,9 @@ void rect(const Panel& p, sf::Vector2f pos, sf::Vector2f size, sf::Color fill,
 // Texte UTF-8 (accents des noms). Ne fait rien sans police.
 void text(const Panel& p, const std::string& utf8, sf::Vector2f pos, unsigned size, sf::Color color = kTextColor)
 {
-    if (!p.font)
+    if (!p.font) {
         return;
+    }
     sf::Text t(*p.font, sf::String::fromUtf8(utf8.begin(), utf8.end()), size);
     t.setPosition(pos);
     t.setFillColor(color);
@@ -96,8 +97,9 @@ void text(const Panel& p, const std::string& utf8, sf::Vector2f pos, unsigned si
 void textRight(const Panel& p, const std::string& utf8, sf::Vector2f rightTop, unsigned size,
                sf::Color color = kTextColor)
 {
-    if (!p.font)
+    if (!p.font) {
         return;
+    }
     sf::Text t(*p.font, sf::String::fromUtf8(utf8.begin(), utf8.end()), size);
     t.setPosition({rightTop.x - t.getLocalBounds().size.x - t.getLocalBounds().position.x, rightTop.y});
     t.setFillColor(color);
@@ -106,8 +108,9 @@ void textRight(const Panel& p, const std::string& utf8, sf::Vector2f rightTop, u
 
 void textCenter(const Panel& p, const std::string& utf8, sf::FloatRect box, unsigned size, sf::Color color)
 {
-    if (!p.font)
+    if (!p.font) {
         return;
+    }
     sf::Text t(*p.font, sf::String::fromUtf8(utf8.begin(), utf8.end()), size);
     const auto bounds = t.getLocalBounds();
     t.setPosition({box.position.x + (box.size.x - bounds.size.x) / 2.f - bounds.position.x,
@@ -166,25 +169,20 @@ void drawPokemonDetails(entt::registry& registry, const Panel& p, entt::entity p
 {
     const auto& info = registry.get<PokemonInfo>(pokemon);
     const auto& stats = registry.get<PokemonStats>(pokemon);
-    const auto& sprite = registry.get<PokemonSprite>(pokemon);
     const bool playable = registry.all_of<Playable>(pokemon);
     const float x = p.x + kPadding;
 
-    // Portrait (premiere case de la planche = expression normale), x2
+    // Portrait : expression courante, x2. Les ennemis (panneau droit) regardent vers la gauche (miroir).
     rect(p, {x, y}, {80.f, 80.f}, kBoxColor, playable ? kAllyColor : kEnemyColor);
-    if (sprite.portrait) {
-        sf::Sprite portrait(*sprite.portrait, sf::IntRect({0, 0}, {kPortraitSize, kPortraitSize}));
-        portrait.setScale({2.f, 2.f});
-        portrait.setPosition({x, y});
-        p.target.draw(portrait);
-    }
+    PortraitHelper::draw(registry, pokemon, p.target, {x, y}, 2.f, !playable);
 
     const float tx = x + 96.f;
     text(p, info.name, {tx, y}, 20);
     text(p, "Niv. " + std::to_string(info.level), {tx, y + 28.f}, 14, kDimTextColor);
     text(p, playable ? "Allié" : "Ennemi", {tx + 64.f, y + 28.f}, 14, playable ? kAllyColor : kEnemyColor);
-    if (registry.all_of<HasActed>(pokemon))
+    if (registry.all_of<HasActed>(pokemon)) {
         text(p, "A déjà joué", {tx, y + 50.f}, 14, kDimTextColor);
+    }
     y += 92.f;
 
     // Barre de PV
@@ -213,8 +211,9 @@ void drawPokemonDetails(entt::registry& registry, const Panel& p, entt::entity p
 
 void drawTileLine(entt::registry& registry, const Panel& p, entt::entity tile, float y)
 {
-    if (tile == entt::null || !registry.valid(tile))
+    if (tile == entt::null || !registry.valid(tile)) {
         return;
+    }
     const auto& info = registry.get<TileInfo>(tile);
     text(p, "Case (" + std::to_string(info.pos.x) + ", " + std::to_string(info.pos.y) + ")", {p.x + kPadding, y},
          14, kDimTextColor);
@@ -241,8 +240,9 @@ void drawBanner(entt::registry& registry, const Panel& p)
     if (player) {
         int total = 0, acted = 0;
         for (auto [entity, info] : registry.view<PokemonInfo, Playable>().each()) {
-            if (info.tile == entt::null)
+            if (info.tile == entt::null) {
                 continue;
+            }
             ++total;
             acted += registry.all_of<HasActed>(entity) ? 1 : 0;
         }
@@ -282,8 +282,9 @@ void drawMoveList(entt::registry& registry, const Panel& p, entt::entity pokemon
     const auto& pool = registry.get<PokemonMovePool>(pokemon);
     separator(p, titleY - 8.f);
     text(p, "Attaques", {p.x + kPadding, titleY}, 16);
-    if (clickable)
+    if (clickable) {
         textRight(p, "clic = équiper", {p.x + p.width - kPadding, titleY + 3.f}, 12, kDimTextColor);
+    }
 
     for (int i = 0; i < pool.count; ++i) {
         const auto& move = registry.get<MoveInfo>(pool.moves[i]);
@@ -322,23 +323,28 @@ void drawLeftPanel(entt::registry& registry, const Panel& p)
     const entt::entity chosen = ActionStateHelper::selected(registry);
     const auto& mouse = registry.ctx().get<MouseInfo>();
     entt::entity pokemon = chosen;
-    if (pokemon == entt::null && isAlly(registry, mouse.hoveredPokemon))
+    if (pokemon == entt::null && isAlly(registry, mouse.hoveredPokemon)) {
         pokemon = mouse.hoveredPokemon;
+    }
 
     // Case : celle de l'allie affiche, ou la case vide survolee.
     entt::entity tile = entt::null;
-    if (pokemon != entt::null)
+    if (pokemon != entt::null) {
         tile = registry.get<PokemonInfo>(pokemon).tile;
-    else if (mouse.hoveredPokemon == entt::null)
+    } else if (mouse.hoveredPokemon == entt::null) {
         tile = mouse.hoveredTile;
+    }
 
-    if (pokemon != entt::null)
+    if (pokemon != entt::null) {
         drawPokemonDetails(registry, p, pokemon, kLeftDetailsTop);
+    }
     drawTileLine(registry, p, tile, kLeftTileLineY);
-    if (chosen != entt::null)
+    if (chosen != entt::null) {
         drawStateLine(registry, p, chosen);
-    if (pokemon != entt::null)
+    }
+    if (pokemon != entt::null) {
         drawMoveList(registry, p, pokemon, kMovesTitleY, chosen != entt::null);
+    }
 }
 
 // --- Panneau droit : cible ---------------------------------------------------------
@@ -393,8 +399,9 @@ void drawForecast(entt::registry& registry, const Panel& p, entt::entity attacke
 void drawLastCombat(entt::registry& registry, const Panel& p)
 {
     const auto& last = registry.ctx().get<LastCombat>();
-    if (!last.valid)
+    if (!last.valid) {
         return;
+    }
     const float x = p.x + kPadding;
     separator(p, kLastCombatTop - 6.f);
     text(p, "Dernier combat", {x, kLastCombatTop}, 15);
@@ -402,16 +409,18 @@ void drawLastCombat(entt::registry& registry, const Panel& p)
 
     const auto& r = last.result;
     std::string line = r.hit ? "Touché : " + std::to_string(r.damage) + " dégâts" : "Raté";
-    if (r.defenderKo)
+    if (r.defenderKo) {
         line += "  -  KO !";
+    }
     text(p, line, {x, kLastCombatTop + 44.f}, 13, r.hit ? kTextColor : kDimTextColor);
 
     std::string counter = "Pas de riposte";
     if (r.countered) {
         counter = "Riposte " + last.counterMove + " : " +
                   (r.counterHit ? std::to_string(r.counterDamage) + " dégâts" : "ratée");
-        if (r.attackerKo)
+        if (r.attackerKo) {
             counter += "  -  KO !";
+        }
     }
     text(p, counter, {x, kLastCombatTop + 64.f}, 13, r.countered ? kEnemyColor : kDimTextColor);
 }
@@ -426,10 +435,12 @@ void drawRightPanel(entt::registry& registry, const Panel& p)
     const entt::entity locked = ActionStateHelper::target(registry);
     const auto& mouse = registry.ctx().get<MouseInfo>();
     entt::entity enemy = locked;
-    if (enemy == entt::null && validPokemon(registry, mouse.hoveredPokemon) && !isAlly(registry, mouse.hoveredPokemon))
+    if (enemy == entt::null && validPokemon(registry, mouse.hoveredPokemon) && !isAlly(registry, mouse.hoveredPokemon)) {
         enemy = mouse.hoveredPokemon;
-    if (enemy == entt::null)
+    }
+    if (enemy == entt::null) {
         return;
+    }
 
     text(p, locked != entt::null ? "Cible" : "Ennemi", {p.x + kPadding, kRightTitleY}, 16,
          locked != entt::null ? kEnemyColor : kDimTextColor);
@@ -438,10 +449,11 @@ void drawRightPanel(entt::registry& registry, const Panel& p)
 
     // Un allie est selectionne : prevision du combat. Sinon : les attaques de l'ennemi.
     const entt::entity actor = ActionStateHelper::selected(registry);
-    if (actor != entt::null)
+    if (actor != entt::null) {
         drawForecast(registry, p, actor, enemy, locked != entt::null);
-    else
+    } else {
         drawMoveList(registry, p, enemy, kForecastTop, false);
+    }
 }
 
 } // namespace
@@ -465,18 +477,22 @@ Hit hitTest(entt::registry& registry, sf::Vector2u windowSize, sf::Vector2i pixe
 {
     const sf::Vector2f point(static_cast<float>(pixel.x), static_cast<float>(pixel.y));
     const entt::entity actor = ActionStateHelper::selected(registry);
-    if (actor == entt::null)
+    if (actor == entt::null) {
         return {};
+    }
 
     const int count = registry.get<PokemonMovePool>(actor).count;
-    for (int i = 0; i < count; ++i)
-        if (moveSlotRect(windowSize, i).contains(point))
+    for (int i = 0; i < count; ++i) {
+        if (moveSlotRect(windowSize, i).contains(point)) {
             return {Hit::Kind::MoveSlot, i};
+        }
+    }
 
     const entt::entity locked = ActionStateHelper::target(registry);
     if (locked != entt::null && ActionStateHelper::canAttackTarget(registry, actor, locked) &&
-        attackButtonRect(windowSize).contains(point))
+        attackButtonRect(windowSize).contains(point)) {
         return {Hit::Kind::AttackButton, -1};
+        }
     return {};
 }
 

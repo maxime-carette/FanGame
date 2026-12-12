@@ -10,8 +10,9 @@ int main(int /*argc*/, char** argv)
         namespace fs = std::filesystem;
         if (!fs::exists("res")) {
             const auto exeDir = fs::absolute(argv[0]).parent_path();
-            if (fs::exists(exeDir / "res"))
+            if (fs::exists(exeDir / "res")) {
                 fs::current_path(exeDir);
+            }
         }
 
         sf::RenderWindow window;

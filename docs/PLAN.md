@@ -448,3 +448,209 @@ Les rectangles cliquables (attaques à gauche, bouton Attaquer à droite) sont c
    - cible : 1er clic sur un ennemi = cible sans attaquer, 2e clic = attaque ; clic droit retire la cible puis annule le déplacement ; `hitTest` renvoie bien l'attaque / le bouton sous un pixel donné.
 2. Rendu hors écran : survol sans sélection (gauche seulement), allié sélectionné + survol d'un ennemi (gauche verrouillée, prévision à droite), cible verrouillée avec bouton Attaquer.
 3. En jeu : déplacer Ouisticram, choisir Flammèche dans le panneau gauche, 2 clics sur un Ratentif à 2 cases (pas de riposte, Ratentif n'a que du contact), puis au corps à corps (riposte) ; vaincre les 3 Ratentif → « Victoire ».
+
+
+---
+
+# Étape 4a — Expressions des portraits (préparation des dialogues)
+
+## Contexte
+Les dialogues (scènes d'avant niveau et répliques en combat) auront besoin d'afficher la bonne tête du pokémon qui parle : content, en colère, surpris… Aujourd'hui, `PokemonSprite::portrait` pointe sur la planche entière et l'interface affiche toujours la case (0,0). On charge donc, pour chaque pokémon, ses différentes expressions, et on lui donne une **expression courante** que l'interface (puis les dialogues) n'a qu'à lire.
+
+## Ce que contiennent les planches (vérifié sur tes fichiers)
+`res/pokemon/XXXX/portrait*.png` = 200×320 = 5 colonnes × 8 lignes de 40×40, format SpriteCollab :
+- lignes 0-3 : 20 expressions dans un ordre fixe, regard vers la droite ; lignes 4-7 : versions retournées (optionnelles) — **on ne les charge pas** : pour regarder vers la gauche on affiche la version droite **en miroir** ;
+- une case **vide (transparente)** = expression non dessinée. Gobou n'en a que 18, Ouisticram a ses versions retournées, etc.
+Ordre (index = ligne × 5 + colonne) : Normal, Happy, Pain, Angry, Worried, Sad, Crying, Shouting, TearyEyed, Determined, Joyous, Inspired, Surprised, Dizzy, Special0, Special1, Sigh, Stunned, Special2, Special3.
+
+## Choix : une planche + des rectangles, pas un PNG ni un chemin par expression
+Les expressions sont des morceaux d'**une seule image**, déjà chargée une fois dans le `TextureCache`. Pour chaque expression, on garde donc le **rectangle** (`sf::IntRect`) où elle se trouve dans la planche :
+- pas de 20 fichiers à découper, pas 20 textures en mémoire par pokémon ;
+- un chemin ne servirait à rien au moment de dessiner (il faudrait recharger l'image).
+Et plutôt qu'une `std::map`, un **`std::array` indexé par l'enum** : la liste d'expressions est fixe, l'accès est direct, et une case `std::optional` vide = expression absente.
+
+## Nouveau code
+`include/pe/components/PortraitComponents.hpp` :
+```cpp
+enum class Expression { Normal, Happy, Pain, Angry, Worried, Sad, Crying, Shouting, TearyEyed,
+                        Determined, Joyous, Inspired, Surprised, Dizzy, Special0, Special1,
+                        Sigh, Stunned, Special2, Special3, Count };
+
+struct PokemonPortrait {
+  const sf::Texture* sheet = nullptr;                                        // la planche entière
+  std::array<std::optional<sf::IntRect>, size_t(Expression::Count)> faces;    // lignes 0-3, regard vers la droite
+  Expression current = Expression::Normal;                                   // toujours une expression présente
+};
+```
+`PokemonSprite::portrait` est retiré : le portrait a désormais son propre composant (le sprite de carte et le portrait d'interface/dialogue sont deux choses différentes).
+
+`include/pe/PortraitHelper.hpp` / `src/PortraitHelper.cpp` (fonctions libres, `entt::registry&`) :
+```cpp
+namespace pe::PortraitHelper {
+  PokemonPortrait load(entt::registry&, const std::filesystem::path& pokemonDir);  // planche + détection des cases non vides
+  // Expression absente de la planche -> current = Normal (et renvoie false).
+  bool setExpression(entt::registry&, entt::entity pokemon, Expression);
+  bool hasExpression(entt::registry&, entt::entity pokemon, Expression);
+  // Ce qu'il faut dessiner pour l'expression courante (nullopt si le pokémon n'a pas de planche).
+  struct Face { const sf::Texture* sheet; sf::IntRect rect; };
+  std::optional<Face> currentFace(entt::registry&, entt::entity pokemon);
+  // Dessine la tête courante ; mirror = true pour regarder vers la gauche.
+  void draw(entt::registry&, entt::entity pokemon, sf::RenderTarget&, sf::Vector2f pos, float scale, bool mirror);
+  std::optional<Expression> fromString(std::string_view);   // "determined" -> Determined (pour les JSON de dialogue)
+  std::string_view toString(Expression);
+}
+```
+- Détection : `load` charge la planche dans un `sf::Image` et marque une case des lignes 0-3 présente si un de ses pixels n'est pas transparent. Fait une fois par pokémon créé (5 planches, négligeable).
+- Comme `setExpression` retombe sur `Normal`, `current` désigne **toujours** une expression qui existe : le dessin n'a jamais de cas particulier à gérer.
+- Miroir : `scale.x` négatif sur le `sf::Sprite` (avec l'origine décalée), aucune image en plus.
+- `PokemonFactory::createPokemon` pose `PokemonPortrait` (remplace l'actuel `loadPortrait`).
+
+## Interface
+`drawPokemonDetails` (`src/Interface.cpp`) appelle `PortraitHelper::draw` au lieu de dessiner la case (0,0) :
+- panneau gauche (alliés) : regard vers la droite, vers la carte ;
+- panneau droit (ennemis) : en miroir, regard vers la gauche — les deux camps se font face, comme le feront les dialogues.
+## Expression automatique : Pain sous un quart des PV
+`PortraitHelper::updateFromHealth(registry, pokemon)` :
+- PV < quart des PV max (`hp * 4 < maxHp`) → `setExpression(Pain)` (retombe sur `Normal` si la planche n'a pas Pain) ;
+- sinon, si l'expression courante est `Pain` → retour à `Normal` (on ne touche pas une autre expression posée par un dialogue).
+
+Appelée **après chaque coup qui touche**, pour la cible du coup : dans `AttackHelper::resolve`, après l'attaque (défenseur) et après la riposte (attaquant). Appelée aussi là où les PV remontent, pour que la tête suive : soin de case (`PhaseHelper`) et retour aux PV max en fin de stage (`unloadStage`).
+
+## Fichiers
+- nouveaux : `components/PortraitComponents.hpp`, `PortraitHelper.hpp/.cpp`
+- `components/PokemonComponents.hpp` (retrait de `portrait`), `src/PokemonFactory.cpp`, `src/Interface.cpp`, `src/AttackHelper.cpp`, `src/PhaseHelper.cpp`, `src/Game.cpp`, `CMakeLists.txt`, `tests/tests.cpp`, `docs/PLAN.md`
+
+## Vérification
+1. Tests :
+   - Gobou : `Normal`, `Happy`, `Determined` présents ; une expression vide de sa planche absente ;
+   - `setExpression(Angry)` → `current == Angry`, `currentFace` renvoie le rectangle colonne 3, ligne 0 ;
+   - `setExpression` d'une expression absente → renvoie false et `current == Normal` ;
+   - `fromString` / `toString` aller-retour pour les 20 noms, nom inconnu → vide ;
+   - une attaque qui fait passer le défenseur sous le quart de ses PV → `Pain` ; au-dessus du quart → reste `Normal` ; une riposte qui fait passer l'attaquant sous le quart → `Pain` pour lui ;
+   - soin de case qui repasse au-dessus du quart → retour à `Normal` ; une expression autre que `Pain` (ex. `Angry`) n'est pas écrasée par le retour à la normale.
+2. Rendu hors écran : Ouisticram à gauche avec `Determined`, Ratentif à droite en miroir (regard vers la gauche).
+
+
+---
+
+# Étape 4b — Animations des pokémon sur la carte (Idle, Walk, Faint, Hop)
+
+## Contexte
+Les pokémon sont aujourd'hui figés (1re image de Idle). On charge pour chaque espèce un **catalogue** de 4 animations (Idle, Walk, Faint, Hop — « Jump » n'existe pas dans ce format, Hop est le saut sur place) et on joue celles qui servent déjà : Idle en continu, Faint au KO, Hop à la sélection. Walk est chargée mais **pas encore jouée** : le déplacement case par case est retiré pour l'instant (le pokémon continue de se téléporter). Le combat aura plus tard sa propre mise en scène : rien pour l'instant.
+
+On ajoute aussi une **règle globale de blocage des interactions du joueur**, qui servira à tout ce qui doit faire attendre (chute au KO maintenant, dialogues et animations de combat plus tard).
+
+## Principe : les animations ne touchent pas aux règles
+| Couche | Question | Change | Composant |
+|---|---|---|---|
+| Règles | Que peut-il encore faire ce tour ? | instantanément | `ActionStateMachine` (inchangée) |
+| Animation | Quelle image de quelle planche ? | image par image | `Animator` (nouveau, permanent) |
+| Blocage | Le joueur peut-il cliquer ? | tant que quelque chose doit être vu jusqu'au bout | tag `BlocksInput` (nouveau, global) |
+
+## Ce que contiennent les fichiers (vérifié)
+Pour les 5 pokémon, Idle / Walk / Hop existent, en **8 directions** (une ligne par direction : Bas, Bas-droite, Droite, Haut-droite, Haut, Haut-gauche, Gauche, Bas-gauche ; une colonne par image). Faint existe pour tous **sauf Ratentif**. Taille d'image et durées (en 1/60 s) dans `AnimData.xml`, ex. Idle de Gobou 24×40, 7 images : 38,2,2,5,3,3,2.
+
+## Données : une seule struct pour toutes les animations
+Pas une struct par animation : Idle, Walk, Faint et Hop sont décrites par la même struct de données `AnimationClip`, rangées dans un tableau indexé par l'enum `AnimId`.
+`include/pe/components/AnimationComponents.hpp` :
+```cpp
+enum class AnimId { Idle, Walk, Faint, Hop, Count };
+enum class Direction { Down, DownRight, Right, UpRight, Up, UpLeft, Left, DownLeft }; // = ligne dans la planche
+
+struct AnimationClip {               // donnée pure : une animation d'une espèce
+  const sf::Texture* sheet = nullptr;
+  sf::Vector2i frameSize;
+  std::vector<float> durations;      // secondes par image
+  bool loop = true;                  // Idle, Walk : oui ; Faint, Hop : non
+};
+struct AnimationCatalog {            // les animations d'une espèce
+  std::array<std::optional<AnimationClip>, size_t(AnimId::Count)> clips;   // vide = absente
+};
+
+struct Animator {                    // par pokémon, permanent : quelle image afficher
+  const AnimationCatalog* catalog = nullptr;   // pointe dans l'AnimationLibrary
+  AnimId current = AnimId::Idle;
+  Direction facing = Direction::Down;
+  int frame = 0;
+  float elapsed = 0.f;
+  bool finished = false;             // animation non bouclée arrivée au bout
+};
+
+struct Fainting { entt::entity tile; };  // KO en train de tomber : hors carte pour les règles, encore dessiné sur `tile`
+```
+
+**Durée de vie du catalogue** — même principe que le `TextureCache` existant :
+```cpp
+struct AnimationLibrary {            // dans registry.ctx(), créé par initData
+  std::unordered_map<int, std::unique_ptr<AnimationCatalog>> bySpecies;    // clé = id Pokédex
+};
+```
+- Créé la première fois qu'un pokémon de l'espèce est créé (`AnimationHelper::catalogFor`), puis réutilisé par tous les pokémon de l'espèce (3 Ratentif = 1 catalogue).
+- Vit aussi longtemps que le registre (toute la partie), jamais effacé (quelques espèces). Les textures sont dans le `TextureCache`, même durée de vie.
+- `unique_ptr` → l'adresse d'un catalogue ne bouge jamais même si la map grandit : l'`Animator` garde un simple pointeur sans risque, y compris pour le roster qui survit aux stages.
+
+`PokemonSprite` est **supprimé** : le dessin lit directement l'`Animator`.
+
+## Règle globale : blocage des interactions du joueur
+Nouveau tag et nouveau helper, indépendants des animations :
+```cpp
+struct BlocksInput {};               // components/StageComponents.hpp
+
+namespace pe::InputLock {
+  bool isLocked(entt::registry&);    // = au moins une entité porte BlocksInput
+}
+```
+- **Une seule règle pour tout le jeu** : tant qu'une entité porte `BlocksInput`, le joueur ne peut rien faire. Celui qui a besoin de faire attendre pose le tag, et le retire quand il a fini. Aujourd'hui : la chute au KO. Demain : une ligne de dialogue, une animation d'attaque, un déplacement case par case — sans toucher à la règle.
+- **Qui la lit** :
+  1. `ActionStateHelper::inputEnabled` = phase joueur **et** stage pas terminé **et** `!InputLock::isLocked`. `handleClick`, `handleCancel`, `confirmAttack` et `equipMove` (clic panneau via `MouseHelper::onLeftClick`) passent tous par là : **tous les clics de jeu sont ignorés**. Le survol, les panneaux et la caméra continuent.
+  2. `PhaseHelper::update` : verrouillé → ne fait rien cette frame (la phase ennemie n'arrive pas en pleine chute).
+- Hop ne pose **pas** `BlocksInput` : c'est un petit effet à la sélection, il ne doit pas empêcher de cliquer.
+
+## AnimationHelper (fonctions libres, `entt::registry&`)
+```cpp
+namespace pe::AnimationHelper {
+  const AnimationCatalog* catalogFor(entt::registry&, int pokemonId);  // AnimationLibrary, charge si besoin
+  bool has(entt::registry&, entt::entity, AnimId);
+  void play(entt::registry&, entt::entity, AnimId);                     // absente -> Idle ; repart à l'image 0
+  void update(entt::registry&, float dt);                               // appelé à chaque frame
+}
+```
+`update(dt)` :
+- **Animator** : `elapsed += dt` ; dépasse la durée de l'image → image suivante. Bouclée → repart à 0 ; non bouclée → reste sur la dernière, `finished = true`. Hop fini → `play(Idle)`.
+- **Fainting** : Faint `finished` → ennemi détruit avec ses attaques ; allié : `Fainting` et `BlocksInput` retirés, il n'est plus dessiné.
+
+## Le KO
+`AttackHelper::knockOut` :
+- règles inchangées et instantanées : `tile = entt::null`, `checkOutcome` voit la victoire tout de suite ;
+- s'il a Faint : pose `Fainting{case}` + `BlocksInput` et `play(Faint)` ; la destruction de l'ennemi se fait à la fin de l'animation ;
+- s'il n'a pas Faint (Ratentif) : comme aujourd'hui, détruit tout de suite (ennemi) ou masqué (allié), rien ne bloque.
+
+## Le dessin
+`Renderer::drawPokemons` trie les pokémon à dessiner (ceux qui ont une case **ou** `Fainting`) par ligne, puis appelle pour chacun :
+```cpp
+void Renderer::drawPokemon(entt::registry&, entt::entity pokemon, sf::RenderTarget&);
+```
+1. **Où** : centre de `PokemonInfo::tile`, ou de `Fainting::tile` s'il tombe.
+2. **Quelle image** : `clip = catalog->clips[animator.current]` ; rectangle = colonne `frame`, ligne `facing` → `{frame * w, int(facing) * h, w, h}`.
+3. **Comment** : ombre de camp (bleu / rouge), sprite centré comme aujourd'hui (centre de l'image ~4 px au-dessus du point au sol, valable pour toutes les animations Donjon Mystère), grisé s'il a `HasActed`. Sans catalogue → le carré coloré actuel.
+`drawPokemon` **ne décide rien** : il affiche l'état de l'Animator ; c'est `AnimationHelper::update` qui fait avancer les images.
+
+## Où chaque animation se joue
+- **Idle** : par défaut, en boucle, face au bas.
+- **Faint** : au KO (bloquant).
+- **Hop** : quand on sélectionne un allié (non bloquant).
+- **Walk** : chargée, pas encore utilisée (servira au déplacement case par case et aux scènes).
+
+## Fichiers
+- nouveaux : `components/AnimationComponents.hpp`, `AnimationHelper.hpp/.cpp`, `InputLock.hpp/.cpp`
+- `components/StageComponents.hpp` (`BlocksInput`), `components/PokemonComponents.hpp` (`PokemonSprite` retiré), `PokemonFactory.cpp` (pose `Animator`, `loadSprite` remplacé par `catalogFor`), `Renderer.hpp/.cpp` (`drawPokemon`), `ActionStateHelper.cpp` (`inputEnabled`, Hop à la sélection), `AttackHelper.cpp` (`knockOut` → `Fainting`), `PhaseHelper.cpp` (verrou), `Game.cpp` (`AnimationLibrary` en ctx, `update`), `CMakeLists.txt`, `tests/tests.cpp`, `docs/PLAN.md`
+
+## Vérification
+1. Tests (sans fenêtre, en appelant `AnimationHelper::update` avec des `dt` choisis) :
+   - catalogue : Évoli a les 4 animations ; Ratentif n'a pas Faint ; tailles et durées lues dans `AnimData.xml` ; les 3 Ratentif partagent **le même** catalogue ;
+   - Animator : change d'image aux bons instants ; Idle boucle ; Hop s'arrête puis revient à Idle ; `play(Faint)` sur Ratentif → Idle ;
+   - InputLock : une entité avec `BlocksInput` → `handleClick`, `handleCancel`, `equipMove` ignorés et `PhaseHelper::update` ne change pas de phase ; tag retiré → tout refonctionne ;
+   - Hop à la sélection ne bloque pas les clics ;
+   - KO d'un allié avec Faint : bloque pendant la chute, puis plus dessiné ni bloquant ; KO de Ratentif (sans Faint) : détruit tout de suite, rien ne bloque ; victoire détectée dès le coup.
+2. Rendu hors écran : un Idle à une image intermédiaire, un Hop, un Faint.
+3. En jeu : les pokémon respirent (Idle), sélectionner un allié (il saute), mettre un allié KO par riposte (il tombe, les clics attendent la fin).

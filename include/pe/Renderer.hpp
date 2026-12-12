@@ -9,6 +9,9 @@ void drawBackground(entt::registry& registry, sf::RenderTarget& target);   // fo
 void drawBonusMarkers(entt::registry& registry, sf::RenderTarget& target); // cases bonus
 void drawTileRanges(entt::registry& registry, sf::RenderTarget& target);   // bleu / rouge
 void drawCursor(entt::registry& registry, sf::RenderTarget& target);       // case survolee / selection
+// Un pokemon : position, image de son Animator, ombre de camp, grise s il a joue.
+void drawPokemon(entt::registry& registry, entt::entity pokemon, sf::RenderTarget& target);
+// Tous les pokemon, tries du haut vers le bas (appelle drawPokemon).
 void drawPokemons(entt::registry& registry, sf::RenderTarget& target);
 // Calque d'interface (panneau a droite), en coordonnees ecran. Defini dans Interface.cpp.
 void renderInterface(entt::registry& registry, sf::RenderTarget& target);

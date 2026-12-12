@@ -10,6 +10,9 @@ namespace pe {
 // Tag : entite creee par le stage, detruite par unloadStage.
 struct StageEntity {};
 
+// Tag : tant qu'une entite le porte, le joueur ne peut pas interagir (voir InputLock).
+struct BlocksInput {};
+
 // --- Etat global, stocke dans registry.ctx() ---
 
 // Uniquement le survol : la selection et la cible sont les tags Selected / Targeted.
