@@ -153,7 +153,7 @@ void update(entt::registry& registry, float dt)
         if (!clip || animator.finished) {
             continue;
         }
-        animator.elapsed += dt;
+        animator.elapsed += dt * animator.speed;
         const int count = static_cast<int>(clip->durations.size());
         while (!animator.finished && animator.elapsed >= clip->durations[animator.frame]) {
             animator.elapsed -= clip->durations[animator.frame];

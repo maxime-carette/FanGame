@@ -6,6 +6,7 @@
 #include "pe/Database.hpp"
 #include "pe/MapLoader.hpp"
 #include "pe/MouseHelper.hpp"
+#include "pe/MovementHelper.hpp"
 #include "pe/PhaseHelper.hpp"
 #include "pe/PokemonFactory.hpp"
 #include "pe/PortraitHelper.hpp"
@@ -15,6 +16,7 @@
 #include "pe/components/ActionComponents.hpp"
 #include "pe/components/CombatComponents.hpp"
 #include "pe/components/MapComponents.hpp"
+#include "pe/components/MovementComponents.hpp"
 #include "pe/components/PokemonComponents.hpp"
 #include "pe/components/StageComponents.hpp"
 
@@ -120,10 +122,12 @@ void handleEvents(entt::registry& registry, sf::RenderWindow& window)
 void update(entt::registry& registry, sf::RenderWindow& window, float dt)
 {
     CameraHelper::update(registry, window, dt);
+    MovementHelper::update(registry, dt);   // marches en cours (finishMove a l arrivee)
     AnimationHelper::update(registry, dt);
     PhaseHelper::update(registry);
     // A chaque frame : la camera peut bouger alors que la souris reste immobile.
     MouseHelper::update(registry, window, sf::Mouse::getPosition(window));
+    MovementHelper::updatePreview(registry); // fleche vers la case survolee
 }
 
 void render(entt::registry& registry, sf::RenderWindow& window)
@@ -133,6 +137,7 @@ void render(entt::registry& registry, sf::RenderWindow& window)
     Renderer::drawBackground(registry, window);
     Renderer::drawBonusMarkers(registry, window);
     Renderer::drawTileRanges(registry, window);
+    Renderer::drawPathPreview(registry, window);
     if (registry.ctx().get<StageState>().debugOverlay) {
         Renderer::drawDebugOverlay(registry, window);
     }
@@ -143,6 +148,21 @@ void render(entt::registry& registry, sf::RenderWindow& window)
 }
 
 } // namespace
+
+// Les 10 morceaux de la fleche de deplacement (res/ui/arrows, generes par res/tools/ArrowMaker).
+static void loadArrowSprites(entt::registry& registry)
+{
+    static constexpr const char* kFiles[kArrowPieceCount] = {
+        "head_from_top", "head_from_bottom", "head_from_left", "head_from_right",
+        "horizontal", "vertical",
+        "corner_top_right", "corner_top_left", "corner_bottom_right", "corner_bottom_left"};
+    ArrowSprites sprites;
+    for (std::size_t i = 0; i < kArrowPieceCount; ++i) {
+        const auto path = std::filesystem::path("res/ui/arrows") / (std::string(kFiles[i]) + ".png");
+        sprites.textures[i] = Resources::loadTexture(registry, path);
+    }
+    registry.ctx().emplace<ArrowSprites>(sprites);
+}
 
 void initData(entt::registry& registry)
 {
@@ -158,6 +178,7 @@ void initData(entt::registry& registry)
     ctx.emplace<CombatRng>();
     ctx.emplace<AnimationLibrary>();
     Resources::loadUiFont(registry, "res/font");
+    loadArrowSprites(registry);
 }
 
 void initLibraries(entt::registry& registry, sf::RenderWindow& window)
@@ -285,7 +306,7 @@ void unloadStage(entt::registry& registry)
     registry.clear<Fainted>();
 
     registry.ctx().get<MouseInfo>() = {};
-    registry.clear<HasActed, ActionStateMachine, Selected, Targeted, Fainting, BlocksInput>();
+    registry.clear<HasActed, ActionStateMachine, Selected, Targeted, Fainting, BlocksInput, PathPreview, Walking>();
     // Nos pokemon repartent en Idle (une chute interrompue ne doit pas rester figee).
     for (auto [entity, animator] : registry.view<Animator, Playable>().each()) {
         AnimationHelper::play(registry, entity, AnimId::Idle);

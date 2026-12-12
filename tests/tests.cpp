@@ -8,6 +8,7 @@
 #include "pe/Game.hpp"
 #include "pe/MapLoader.hpp"
 #include "pe/MouseHelper.hpp"
+#include "pe/MovementHelper.hpp"
 #include "pe/PhaseHelper.hpp"
 #include "pe/PokemonFactory.hpp"
 #include "pe/PortraitHelper.hpp"
@@ -297,10 +298,12 @@ static entt::entity pokemonAt(entt::registry& r, int x, int y)
     return pe::MouseHelper::pokemonOnTile(r, tileAt(r, x, y));
 }
 
-// Clic gauche sur la case (x, y), comme le fait la souris.
+// Clic gauche sur la case (x, y), puis on laisse finir une eventuelle marche (pour les tests
+// qui ne regardent que le resultat ; testMovement verifie la marche pas a pas).
 static void clickCell(entt::registry& r, int x, int y)
 {
     pe::ActionStateHelper::handleClick(r, tileAt(r, x, y));
+    pe::MovementHelper::update(r, 10.f);
 }
 
 // Place directement un pokemon (pour preparer une situation de test).
@@ -745,6 +748,128 @@ static void testAnimations()
     pe::unloadStage(r);
 }
 
+static void testMovement()
+{
+    std::cout << "Deplacement : chemin, fleche, marche\n";
+    namespace ash = pe::ActionStateHelper;
+    namespace mv = pe::MovementHelper;
+    using pe::ArrowPiece;
+
+    {   // pathTo sur des mini-cartes
+        entt::registry r;
+        pe::MapLoader::createMap(r, terrainFrom({"....", "####"}), 24, {});
+        const auto p = addPokemon(r, 0, 0, 3, true);
+        addPokemon(r, 1, 0, 3, true); // allie sur le chemin : on le traverse
+        const auto path = pe::RangeHelper::pathTo(r, p, tileAt(r, 2, 0));
+        CHECK(path.size() == 2 && path[0] == tileAt(r, 1, 0) && path[1] == tileAt(r, 2, 0));
+        CHECK(pe::RangeHelper::pathTo(r, p, tileAt(r, 1, 0)).empty()); // case de l'allie : on ne s'y arrete pas
+        CHECK(pe::RangeHelper::pathTo(r, p, tileAt(r, 0, 0)).empty()); // sa propre case
+        CHECK(pe::RangeHelper::pathTo(r, p, tileAt(r, 0, 1)).empty()); // mur
+    }
+    {   // contourne l'eau, cases adjacentes une a une
+        entt::registry r;
+        pe::MapLoader::createMap(r, terrainFrom({"...", ".~.", "..."}), 24, {});
+        const auto p = addPokemon(r, 0, 1, 4, true);
+        const auto path = pe::RangeHelper::pathTo(r, p, tileAt(r, 2, 1));
+        CHECK(path.size() == 4);
+        sf::Vector2i previous{0, 1};
+        for (auto t : path) {
+            const auto pos = r.get<pe::TileInfo>(t).pos;
+            CHECK(pe::RangeHelper::distance(previous, pos) == 1);
+            CHECK(r.get<pe::TileInfo>(t).modifier != pe::TileModifier::Water);
+            previous = pos;
+        }
+        CHECK(pe::RangeHelper::pathTo(r, addPokemon(r, 1, 0, 1, true), tileAt(r, 1, 2)).empty()); // trop loin
+    }
+
+    entt::registry r;
+    std::vector<entt::entity> roster;
+    startStage(r, roster);
+    const auto gobou = roster[1], ouisti = roster[2];
+    auto& mouse = r.ctx().get<pe::MouseInfo>();
+
+    // Morceaux de fleche : ligne droite, coin, une seule case
+    const auto start = tileAt(r, 4, 13);
+    auto pieces = mv::arrowPieces(r, start, {tileAt(r, 4, 12), tileAt(r, 4, 11), tileAt(r, 4, 10)});
+    CHECK(pieces.size() == 3 && pieces[0].second == ArrowPiece::Vertical && pieces[1].second == ArrowPiece::Vertical);
+    CHECK(pieces[2].second == ArrowPiece::HeadFromBottom);
+    pieces = mv::arrowPieces(r, start, {tileAt(r, 4, 12), tileAt(r, 4, 11), tileAt(r, 5, 11)});
+    CHECK(pieces[1].second == ArrowPiece::CornerBottomRight && pieces[2].second == ArrowPiece::HeadFromLeft);
+    pieces = mv::arrowPieces(r, start, {tileAt(r, 3, 13)});
+    CHECK(pieces.size() == 1 && pieces[0].second == ArrowPiece::HeadFromRight);
+
+    // PathPreview : pose a la selection, suit la case survolee, retire a la deselection
+    ash::handleClick(r, tileAt(r, 4, 13));
+    CHECK(r.all_of<pe::PathPreview>(gobou) && r.get<pe::PathPreview>(gobou).path.empty());
+    mouse.hoveredTile = tileAt(r, 4, 10);
+    mv::updatePreview(r);
+    CHECK(r.get<pe::PathPreview>(gobou).path.size() == 3);
+    mouse.hoveredTile = tileAt(r, 4, 13);   // sa propre case
+    mv::updatePreview(r);
+    CHECK(r.get<pe::PathPreview>(gobou).path.empty());
+    mouse.hoveredTile = tileAt(r, 0, 0);    // pas une case bleue
+    mv::updatePreview(r);
+    CHECK(r.get<pe::PathPreview>(gobou).path.empty());
+    ash::deselect(r);
+    CHECK(!r.all_of<pe::PathPreview>(gobou));
+
+    // Marche asynchrone : Ouisticram (5,13) -> (5,8), 5 cases a 10 cases/s
+    ash::handleClick(r, tileAt(r, 5, 13));
+    ash::handleClick(r, tileAt(r, 5, 8));
+    CHECK(r.all_of<pe::Walking>(ouisti) && pe::InputLock::isLocked(r));
+    CHECK(r.get<pe::PokemonInfo>(ouisti).tile == tileAt(r, 5, 13));       // case inchangee
+    CHECK(ash::stateOf(r, ouisti) == pe::ActionState::Idle);               // etat inchange
+    CHECK(!r.all_of<pe::PathPreview>(ouisti) && r.view<pe::TileRange>().empty());
+    ash::handleClick(r, tileAt(r, 3, 12));                                 // clic ignore pendant la marche
+    CHECK(ash::selected(r) == ouisti);
+    mv::update(r, 0.05f);
+    CHECK(r.get<pe::Animator>(ouisti).current == pe::AnimId::Walk);
+    CHECK(r.get<pe::Animator>(ouisti).facing == pe::Direction::Up);
+    mv::update(r, 0.40f);                                                  // 0,45 s : pas encore arrive
+    CHECK(r.all_of<pe::Walking>(ouisti));
+    mv::update(r, 0.06f);                                                  // 0,51 s : arrive
+    CHECK(!r.all_of<pe::Walking>(ouisti) && !pe::InputLock::isLocked(r));
+    CHECK(r.get<pe::PokemonInfo>(ouisti).tile == tileAt(r, 5, 8));
+    CHECK(ash::stateOf(r, ouisti) == pe::ActionState::Moved);
+    CHECK(r.get<pe::ActionStateMachine>(ouisti).originTile == tileAt(r, 5, 13));
+    CHECK(r.get<pe::Animator>(ouisti).current == pe::AnimId::Idle && r.get<pe::Animator>(ouisti).speed == 1.f);
+    bool anyBlue = false, anyRed = false;
+    for (auto [e, range] : r.view<pe::TileRange>().each()) {
+        (range.kind == pe::TileRange::Kind::Move ? anyBlue : anyRed) = true;
+    }
+    CHECK(!anyBlue && anyRed);                                             // Moved : rouge seulement
+    ash::handleCancel(r);                                                  // clic droit : retour instantane
+    CHECK(r.get<pe::PokemonInfo>(ouisti).tile == tileAt(r, 5, 13) && r.all_of<pe::PathPreview>(ouisti));
+    ash::deselect(r);
+
+    // Direction : une case a droite -> face a droite
+    ash::handleClick(r, tileAt(r, 4, 13));
+    mv::startWalk(r, gobou, {tileAt(r, 4, 12), tileAt(r, 5, 12)});
+    mv::update(r, 0.12f);                                                  // a depasse la 1re case
+    CHECK(r.get<pe::Animator>(gobou).facing == pe::Direction::Right);
+    mv::update(r, 1.f);
+    ash::deselect(r);
+
+    // La phase ennemie n'arrive pas pendant la marche du dernier allie
+    entt::registry r2;
+    std::vector<entt::entity> roster2;
+    startStage(r2, roster2);
+    for (auto p : {roster2[0], roster2[2], roster2[3]}) {
+        ash::endTurn(r2, p);
+    }
+    ash::handleClick(r2, tileAt(r2, 4, 13));
+    ash::handleClick(r2, tileAt(r2, 4, 10));
+    pe::PhaseHelper::update(r2);
+    CHECK(r2.ctx().get<pe::StageState>().phase == pe::Phase::Player);
+    mv::update(r2, 1.f);
+    ash::endTurn(r2, roster2[1]);
+    pe::PhaseHelper::update(r2);
+    CHECK(r2.ctx().get<pe::StageState>().phase == pe::Phase::Enemy);
+
+    pe::unloadStage(r);
+    pe::unloadStage(r2);
+}
+
 int main()
 {
     std::cout << std::unitbuf;
@@ -763,6 +888,7 @@ int main()
         testInterfaceHitTest();
         testPortraits();
         testAnimations();
+        testMovement();
     } catch (const std::exception& e) {
         std::cerr << "Exception inattendue : " << e.what() << '\n';
         ++g_failures;

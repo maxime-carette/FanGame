@@ -205,7 +205,7 @@ autres stats = 2 × base × niveau / 100 + 5</pre>
 };</pre>
       <p><code>AnimationHelper::update(dt)</code> fait avancer les images ; <code>Renderer::drawPokemon</code> dessine
         l'image courante (colonne = image, ligne = direction) sans rien décider. Durées et tailles viennent de
-        <code>AnimData.xml</code>. Hop se joue quand on sélectionne le pokémon ; Walk est chargée mais pas encore utilisée.</p>
+        <code>AnimData.xml</code>. Hop se joue quand on sélectionne le pokémon ; Walk pendant ses déplacements (deux fois plus vite, <code>Animator::speed</code>).</p>
     </section>
 
     <!-- ---------------------------------------------------------------- -->

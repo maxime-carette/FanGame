@@ -18,6 +18,10 @@ void clearRanges(entt::registry& registry);
 // Murs/eau et ennemis bloquent ; un allie se traverse mais on ne peut pas s'y arreter.
 std::vector<entt::entity> reachableTiles(entt::registry& registry, entt::entity pokemon);
 
+// Plus court chemin jusqu'a une case ou il peut s'arreter (memes regles que reachableTiles).
+// Cases a traverser dans l'ordre, depart exclu ; vide si la case est inaccessible ou sa propre case.
+std::vector<entt::entity> pathTo(entt::registry& registry, entt::entity pokemon, entt::entity tile);
+
 // Cases a portee de l'attaque `move` depuis une des cases `from` (hors cases `from`).
 std::vector<entt::entity> attackTiles(entt::registry& registry, entt::entity pokemon,
                                       const std::vector<entt::entity>& from, entt::entity move);

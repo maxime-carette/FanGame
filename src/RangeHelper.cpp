@@ -6,6 +6,7 @@
 #include "pe/components/MoveComponents.hpp"
 #include "pe/components/PokemonComponents.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstdlib>
 #include <queue>
@@ -62,31 +63,47 @@ int distance(sf::Vector2i a, sf::Vector2i b)
     return std::abs(a.x - b.x) + std::abs(a.y - b.y);
 }
 
-std::vector<entt::entity> reachableTiles(entt::registry& registry, entt::entity pokemon)
+namespace {
+
+// Resultat du parcours en largeur depuis la case d'un pokemon.
+struct Search {
+    std::vector<entt::entity> stoppable; // cases ou il peut s'arreter (depart inclus), dans l'ordre de visite
+    std::vector<int> parent;             // index de la case d'ou l'on vient (-1 = depart ou non visitee)
+    std::vector<int> cost;               // points de mouvement depenses (-1 = non visitee)
+    int width = 0;
+};
+
+// Parcours en largeur : chaque "vague" coute 1 point de mouvement de plus.
+// Murs/eau et ennemis bloquent ; un allie se traverse mais on ne s'y arrete pas.
+Search search(entt::registry& registry, entt::entity pokemon)
 {
+    Search s;
     const MapInfo* map = findMap(registry);
     if (!map || !registry.valid(pokemon) || !registry.all_of<PokemonInfo>(pokemon)) {
-        return {};
+        return s;
     }
     const auto& info = registry.get<PokemonInfo>(pokemon);
     if (info.tile == entt::null) {
-        return {};
+        return s;
     }
 
     const auto occ = occupancy(registry);
-    std::vector<int> cost(static_cast<size_t>(map->width) * map->height, -1);
-    std::vector<entt::entity> result{info.tile};
+    const size_t cells = static_cast<size_t>(map->width) * map->height;
+    s.width = map->width;
+    s.cost.assign(cells, -1);
+    s.parent.assign(cells, -1);
+    s.stoppable.push_back(info.tile);
     std::queue<sf::Vector2i> frontier;
 
     const sf::Vector2i start = registry.get<TileInfo>(info.tile).pos;
-    cost[start.y * map->width + start.x] = 0;
+    s.cost[start.y * map->width + start.x] = 0;
     frontier.push(start);
 
-    // Parcours en largeur : chaque "vague" coute 1 point de mouvement de plus.
     while (!frontier.empty()) {
         const sf::Vector2i current = frontier.front();
         frontier.pop();
-        const int currentCost = cost[current.y * map->width + current.x];
+        const int currentIndex = current.y * map->width + current.x;
+        const int currentCost = s.cost[currentIndex];
         if (currentCost >= info.movePoints) {
             continue;
         }
@@ -98,7 +115,7 @@ std::vector<entt::entity> reachableTiles(entt::registry& registry, entt::entity 
                 continue;
             }
             const int index = next.y * map->width + next.x;
-            if (cost[index] != -1) {
+            if (s.cost[index] != -1) {
                 continue;
             }
             if (isBlocked(registry.get<TileInfo>(tile).modifier)) {
@@ -109,14 +126,44 @@ std::vector<entt::entity> reachableTiles(entt::registry& registry, entt::entity 
                 continue; // un ennemi bloque le passage
             }
 
-            cost[index] = currentCost + 1;
+            s.cost[index] = currentCost + 1;
+            s.parent[index] = currentIndex;
             frontier.push(next);
             if (occupant == entt::null) {
-                result.push_back(tile); // un allie se traverse mais on ne s'y arrete pas
+                s.stoppable.push_back(tile); // un allie se traverse mais on ne s'y arrete pas
             }
         }
     }
-    return result;
+    return s;
+}
+
+} // namespace
+
+std::vector<entt::entity> reachableTiles(entt::registry& registry, entt::entity pokemon)
+{
+    return search(registry, pokemon).stoppable;
+}
+
+std::vector<entt::entity> pathTo(entt::registry& registry, entt::entity pokemon, entt::entity tile)
+{
+    const Search s = search(registry, pokemon);
+    if (tile == entt::null || s.stoppable.empty()) {
+        return {};
+    }
+    // La case doit etre une case ou il peut s'arreter (et pas sa propre case).
+    if (tile == s.stoppable.front() ||
+        std::find(s.stoppable.begin(), s.stoppable.end(), tile) == s.stoppable.end()) {
+        return {};
+    }
+    const MapInfo* map = findMap(registry);
+    std::vector<entt::entity> path;
+    const sf::Vector2i end = registry.get<TileInfo>(tile).pos;
+    // On remonte depuis l'arrivee jusqu'au depart (exclu).
+    for (int index = end.y * s.width + end.x; s.parent[index] != -1; index = s.parent[index]) {
+        path.push_back(map->tiles[index]);
+    }
+    std::reverse(path.begin(), path.end());
+    return path;
 }
 
 std::vector<entt::entity> attackTiles(entt::registry& registry, entt::entity pokemon,

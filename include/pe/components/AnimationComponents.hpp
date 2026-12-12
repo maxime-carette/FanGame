@@ -54,6 +54,7 @@ struct Animator {
     int frame = 0;
     float elapsed = 0.f;
     bool finished = false; // animation non bouclee arrivee au bout
+    float speed = 1.f;     // multiplicateur de vitesse (2 = deux fois plus vite)
 };
 
 // KO en train de tomber : hors carte pour les regles, encore dessine sur `tile`.

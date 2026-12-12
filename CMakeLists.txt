@@ -55,6 +55,7 @@ add_library(pe_core STATIC
     src/InputLock.cpp
     src/MapLoader.cpp
     src/MouseHelper.cpp
+    src/MovementHelper.cpp
     src/Interface.cpp
     src/PhaseHelper.cpp
     src/PokemonFactory.cpp

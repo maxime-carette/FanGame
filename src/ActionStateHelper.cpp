@@ -3,9 +3,11 @@
 #include "pe/AnimationHelper.hpp"
 #include "pe/AttackHelper.hpp"
 #include "pe/InputLock.hpp"
+#include "pe/MovementHelper.hpp"
 #include "pe/MouseHelper.hpp"
 #include "pe/RangeHelper.hpp"
 #include "pe/components/MapComponents.hpp"
+#include "pe/components/MovementComponents.hpp"
 #include "pe/components/MoveComponents.hpp"
 #include "pe/components/PokemonComponents.hpp"
 #include "pe/components/StageComponents.hpp"
@@ -89,22 +91,44 @@ bool moveTo(entt::registry& registry, entt::entity pokemon, entt::entity tile)
     if (!canMove(registry, pokemon) || tile == entt::null) {
         return false;
     }
-    auto& info = registry.get<PokemonInfo>(pokemon);
-    if (tile == info.tile) {
-        return false; // rester sur place n'est pas un deplacement
-    }
-    const auto reachable = RangeHelper::reachableTiles(registry, pokemon);
-    if (std::find(reachable.begin(), reachable.end(), tile) == reachable.end()) {
+    // Chemin vide = case inaccessible ou sa propre case (rester sur place n'est pas un deplacement).
+    auto path = RangeHelper::pathTo(registry, pokemon, tile);
+    if (path.empty()) {
         return false;
     }
 
-    auto& machine = registry.get<ActionStateMachine>(pokemon);
-    machine.originTile = info.tile;
-    machine.state = ActionState::Moved;
-    info.tile = tile;
+    // On lance seulement la marche : la case et l'etat changeront a l'arrivee (finishMove).
     clearTarget(registry);
-    refreshRanges(registry);
+    registry.remove<PathPreview>(pokemon);
+    RangeHelper::clearRanges(registry);
+    MovementHelper::startWalk(registry, pokemon, std::move(path));
     return true;
+}
+
+void finishMove(entt::registry& registry, entt::entity pokemon)
+{
+    auto* walking = registry.try_get<Walking>(pokemon);
+    if (!walking) {
+        return;
+    }
+    const entt::entity arrival = walking->path.back();
+    registry.remove<Walking, BlocksInput>(pokemon);
+
+    // C'est maintenant que les regles changent : nouvelle case, etat Moved.
+    auto& info = registry.get<PokemonInfo>(pokemon);
+    if (auto* machine = registry.try_get<ActionStateMachine>(pokemon)) {
+        machine->originTile = info.tile;
+        machine->state = ActionState::Moved;
+    }
+    info.tile = arrival;
+
+    AnimationHelper::play(registry, pokemon, AnimId::Idle);
+    if (auto* animator = registry.try_get<Animator>(pokemon)) {
+        animator->speed = 1.f;
+    }
+    if (selected(registry) == pokemon) {
+        refreshRanges(registry); // Moved : seulement le rouge autour de sa nouvelle case
+    }
 }
 
 std::optional<AttackResult> attack(entt::registry& registry, entt::entity pokemon, entt::entity target)
@@ -146,6 +170,9 @@ bool cancelMove(entt::registry& registry, entt::entity pokemon)
     machine.state = ActionState::Idle;
     machine.originTile = entt::null;
     clearTarget(registry);
+    if (selected(registry) == pokemon) {
+        registry.emplace_or_replace<PathPreview>(pokemon); // il peut de nouveau bouger
+    }
     refreshRanges(registry);
     return true;
 }
@@ -178,16 +205,19 @@ entt::entity target(entt::registry& registry) { return single<Targeted>(registry
 
 void select(entt::registry& registry, entt::entity pokemon)
 {
-    registry.clear<Selected>();
+    registry.clear<Selected, PathPreview>();
     clearTarget(registry);
     registry.emplace<Selected>(pokemon);
+    if (canMove(registry, pokemon)) {
+        registry.emplace<PathPreview>(pokemon); // fleche vers la case bleue survolee
+    }
     refreshRanges(registry);
     AnimationHelper::play(registry, pokemon, AnimId::Hop); // petit saut de reponse (non bloquant)
 }
 
 void deselect(entt::registry& registry)
 {
-    registry.clear<Selected>();
+    registry.clear<Selected, PathPreview>();
     clearTarget(registry);
     RangeHelper::clearRanges(registry);
 }

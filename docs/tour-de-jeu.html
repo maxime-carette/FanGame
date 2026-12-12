@@ -99,7 +99,7 @@
   <table>
     <tr><th>Situation</th><th>Clic sur</th><th>Effet</th></tr>
     <tr><td>rien de sélectionné</td><td>un allié qui n'a pas fini</td><td>sélection (tag <code>Selected</code>, petit saut Hop) + portées</td></tr>
-    <tr><td>sélectionné, Idle</td><td>une case bleue libre</td><td><code>moveTo</code> → Moved</td></tr>
+    <tr><td>sélectionné, Idle</td><td>une case bleue libre</td><td><code>moveTo</code> : il marche jusqu'à la case, puis → Moved</td></tr>
     <tr><td>sélectionné, Idle ou Moved</td><td>un ennemi attaquable, pas encore ciblé</td><td>il devient la cible (tag <code>Targeted</code>), prévision à droite</td></tr>
     <tr><td>sélectionné, Idle ou Moved</td><td>l'ennemi déjà ciblé (ou bouton Attaquer)</td><td><code>attack</code> → End</td></tr>
     <tr><td>sélectionné, Idle ou Moved</td><td>lui-même</td><td><code>endTurn</code> (« passer »)</td></tr>
@@ -129,6 +129,37 @@
       <figcaption>Gobou sélectionné (4 points de mouvement, Charge équipée, portée 1).</figcaption>
     </figure>
   </div>
+
+  <!-- ===================================================================== -->
+  <h2><span class="step-no">3b</span>Se déplacer : la flèche, puis la marche</h2>
+  <div class="grid-2">
+    <div>
+      <h3>La flèche</h3>
+      <p>Tant qu'un allié sélectionné peut encore bouger, il porte un composant <code>PathPreview</code>. À chaque image,
+        <code>MovementHelper::updatePreview</code> y range le chemin jusqu'à la case bleue survolée
+        (<code>RangeHelper::pathTo</code> : le plus court, avec les mêmes règles que le bleu). Le rendu fait une simple vue
+        sur ce composant et pose un morceau de flèche par case.</p>
+      <p>Les 10 morceaux sont des PNG 24×24 dans <code>res/ui/arrows/</code> (4 bouts, horizontal, vertical, 4 coins),
+        générés par <code>res/tools/ArrowMaker/make_arrows.ps1</code> et modifiables à la main.</p>
+    </div>
+    <figure>
+      <img src="apercu_deplacement.png" alt="Flèche de chemin et marche">
+      <figcaption>Ouisticram sélectionné : la flèche suit la souris. Gobou, lui, est en train de marcher.</figcaption>
+    </figure>
+  </div>
+
+  <h3>La marche : une action qui dure plusieurs images</h3>
+  <ul class="timeline">
+    <li class="lock"><b>clic sur une case bleue → moveTo</b> : vérifie, calcule le chemin, pose <code>Walking</code> +
+      <code>BlocksInput</code>. <b>Ni la case ni l'état ne changent.</b></li>
+    <li><b>images suivantes</b> : la boucle tourne normalement. <code>MovementHelper::update(dt)</code> avance le pokémon
+      (10 cases/s, <code>MovementRules.hpp</code>), le tourne vers la case suivante et joue Walk. Les clics sont ignorés.</li>
+    <li><b>dernière case → finishMove</b> : c'est seulement maintenant que <code>PokemonInfo::tile</code> change et que
+      la machine passe Idle → <b>Moved</b> ; portées rouges, blocage levé, retour à Idle.</li>
+  </ul>
+  <p>Pas de thread ni de fonction de rappel stockée : le système qui fait avancer <code>Walking</code> appelle
+    <code>finishMove</code> quand il voit la marche finie — le même modèle que la chute au KO. Clic droit après
+    l'arrivée : retour instantané à la case de départ.</p>
 
   <!-- ===================================================================== -->
   <h2><span class="step-no">4</span>Viser : deux clics et une prévision</h2>

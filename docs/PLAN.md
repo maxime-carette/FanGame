@@ -654,3 +654,108 @@ void Renderer::drawPokemon(entt::registry&, entt::entity pokemon, sf::RenderTarg
    - KO d'un allié avec Faint : bloque pendant la chute, puis plus dessiné ni bloquant ; KO de Ratentif (sans Faint) : détruit tout de suite, rien ne bloque ; victoire détectée dès le coup.
 2. Rendu hors écran : un Idle à une image intermédiaire, un Hop, un Faint.
 3. En jeu : les pokémon respirent (Idle), sélectionner un allié (il saute), mettre un allié KO par riposte (il tombe, les clics attendent la fin).
+
+
+---
+
+# Étape 5 — Déplacement : flèche de chemin + marche animée (asynchrone)
+
+## Contexte
+Aujourd'hui, cliquer une case bleue téléporte le pokémon. On veut, comme dans Fire Emblem :
+1. pendant qu'un pokémon est sélectionné, **une flèche** qui montre le chemin jusqu'à la case bleue survolée ;
+2. au clic, **la marche animée** case par case. La boucle du jeu continue de tourner (affichage, caméra, survol), les clics sont ignorés, et **c'est à la fin de la marche** — pas à la fin de `moveTo` — qu'on met à jour la machine à états (Idle → Moved) puis le reste (case, portées rouges).
+
+## Principe de l'asynchrone (sans thread ni callback)
+« Asynchrone » ici = **une action qui dure plusieurs images**. On la représente par un **composant temporaire** :
+```
+clic case bleue -> moveTo : vérifie, calcule le chemin, pose Walking + BlocksInput   (rien d'autre ne change)
+images suivantes -> la boucle tourne normalement ; MovementHelper::update(dt) fait avancer Walking ;
+                    les clics sont ignorés (règle globale BlocksInput, déjà en place)
+dernière case    -> MovementHelper::update appelle ActionStateHelper::finishMove :
+                    tile = arrivée, état Moved, originTile, portées rouges ; retire Walking + BlocksInput
+```
+La « suite » n'est pas un pointeur de fonction stocké : c'est le système qui fait avancer `Walking` qui, lorsqu'il le voit fini, appelle `finishMove`. Même modèle qu'on a déjà pour la chute au KO (`Fainting` fini → destruction). Pendant la marche, l'état reste `Idle` et `PokemonInfo::tile` reste la case de départ : **les règles ne changent qu'à l'arrivée**.
+
+## Composants (`include/pe/components/MovementComponents.hpp`)
+```cpp
+// Sur l'allié sélectionné qui peut encore bouger : le chemin vers la case bleue survolée.
+struct PathPreview {
+  std::vector<entt::entity> path;   // cases à traverser, départ exclu ; vide = rien à montrer
+};
+
+// Marche en cours (action asynchrone).
+struct Walking {
+  std::vector<entt::entity> path;   // cases à traverser, départ exclu
+  std::size_t next = 0;             // prochaine case visée
+  sf::Vector2f position;            // position dessinée, en pixels monde
+  float speed = 0.f;                // pixels par seconde, = kWalkTilesPerSecond * tileSize
+};
+
+// Morceaux de flèche (un PNG chacun).
+enum class ArrowPiece { HeadFromTop, HeadFromBottom, HeadFromLeft, HeadFromRight,
+                        Horizontal, Vertical,
+                        CornerTopRight, CornerTopLeft, CornerBottomRight, CornerBottomLeft, Count };
+```
+(`MoveInfo` existe déjà pour les attaques, d'où le nom `PathPreview`.)
+
+- `PathPreview` : posé par `ActionStateHelper::select` si le pokémon peut bouger (`canMove`) ; retiré par `deselect`, au début d'une marche et par `endTurn`.
+- `Walking` : posé par `moveTo`, retiré par `finishMove`.
+
+## Vitesse de marche : rapide
+Constante unique `kWalkTilesPerSecond = 10.f` (dans un nouveau `include/pe/MovementRules.hpp`, comme `CombatRules.hpp`) :
+- **10 cases par seconde** = 0,1 s par case (240 px/s avec des cases de 24 px), l'ordre de grandeur de Fire Emblem ;
+- un déplacement typique de 4-6 cases dure **0,4 à 0,6 s**, le plus long possible ici (Ouisticram, 6 PM) 0,6 s ;
+- l'animation Walk est accélérée pour suivre (`Animator` reçoit un multiplicateur de vitesse `speed = 2` pendant la marche) sinon les pattes « glissent » ;
+- à régler en changeant une seule valeur.
+
+## Les flèches dans `res/`
+10 images 24×24 transparentes dans `res/ui/arrows/` (une par `ArrowPiece`), nommées par leurs connexions :
+- **bouts** : `head_from_top.png`, `head_from_bottom.png`, `head_from_left.png`, `head_from_right.png` (la flèche arrive de ce côté et pointe à l'opposé) ;
+- **corps** : `horizontal.png`, `vertical.png` ;
+- **coins** : `corner_top_right.png`, `corner_top_left.png`, `corner_bottom_right.png`, `corner_bottom_left.png` (relie les deux côtés nommés).
+
+Générées par un script gardé dans le projet, `res/tools/ArrowMaker/make_arrows.ps1` (System.Drawing, comme MapMaker) : bande bleu clair à bord blanc de 8 px centrée, pointe triangulaire. Tu peux relancer le script ou redessiner les PNG à la main : le jeu ne fait que les charger. Chargées une fois dans `initData` (struct `ArrowSprites` en ctx : un pointeur de texture par morceau, via le `TextureCache`).
+
+## Code
+`RangeHelper::pathTo(registry, pokemon, tile)` : même parcours en largeur que `reachableTiles` (mêmes règles : murs, eau, ennemis bloquent, alliés traversables), en retenant d'où vient chaque case ; on remonte depuis l'arrivée. Renvoie le plus court chemin, départ exclu (vide si inaccessible). `reachableTiles` et `pathTo` partagent le même BFS interne.
+
+`include/pe/MovementHelper.hpp` (fonctions libres, `entt::registry&`) :
+```cpp
+namespace pe::MovementHelper {
+  void updatePreview(entt::registry&);                       // recalcule PathPreview selon la case survolée
+  std::vector<std::pair<entt::entity, ArrowPiece>> arrowPieces(entt::registry&, entt::entity start,
+                                                               const std::vector<entt::entity>& path); // pur, testable
+  void startWalk(entt::registry&, entt::entity pokemon, std::vector<entt::entity> path); // pose Walking + BlocksInput
+  void update(entt::registry&, float dt);                    // fait avancer les Walking, appelle finishMove à l'arrivée
+}
+```
+- `updatePreview` : pour l'entité qui a `PathPreview`, si la case survolée a `TileRange{Move}` et n'est pas la sienne → `path = pathTo(...)`, sinon `path` vide. Appelé dans `update()` après `MouseHelper::update`.
+- `arrowPieces` : pour chaque case du chemin, regarde la case d'avant (et d'après) : dernière case → bout (`HeadFromX` selon le côté de la case précédente) ; sinon les deux côtés reliés → `Horizontal`, `Vertical` ou un coin.
+- `update(dt)` : avance `position` vers le centre de `path[next]` à `speed` ; tourne `Animator::facing` vers cette case et joue Walk ; arrivé sur une case → `next++` ; plus de case → `ActionStateHelper::finishMove`.
+
+`ActionStateHelper` :
+- `moveTo(pokemon, tile)` : mêmes vérifications qu'aujourd'hui (`canMove`, case accessible) ; calcule `pathTo`, retire `PathPreview` et les portées, appelle `startWalk`. **Ne change ni la case ni l'état.**
+- nouveau `finishMove(pokemon)` : `originTile = tile actuelle`, `tile = dernière case`, état `Moved`, `play(Idle)`, retire `Walking` + `BlocksInput`, recalcule les portées (rouge seul) si le pokémon est toujours sélectionné.
+- `cancelMove` inchangé (retour instantané depuis `Moved`) ; pas d'annulation pendant la marche (clics bloqués).
+
+## Dessin et boucle
+- `Renderer::drawPathPreview(registry, target)` : une vue sur `PathPreview`, dessine chaque morceau de `arrowPieces` sur sa case. Dans `render`, après les cases bleues/rouges, avant le curseur et les pokémon.
+- `Renderer::drawPokemon` : position = `Walking::position` si présent, sinon le centre de sa case ; tri d'affichage sur cette position (un pokémon qui descend passe devant).
+- `Game.cpp` `update()` : caméra → `MovementHelper::update` → `AnimationHelper::update` → phases → souris → `MovementHelper::updatePreview`.
+- `PhaseHelper::update` attend déjà tant que `BlocksInput` existe : pas de phase ennemie pendant une marche.
+
+## Fichiers
+- nouveaux : `components/MovementComponents.hpp`, `MovementHelper.hpp/.cpp`, `MovementRules.hpp`, `res/tools/ArrowMaker/make_arrows.ps1`, `res/ui/arrows/*.png` (10)
+- `components/AnimationComponents.hpp` + `AnimationHelper.cpp` (`Animator::speed`, multiplicateur de vitesse, 1 par défaut),
+- `RangeHelper.hpp/.cpp` (`pathTo`, BFS partagé), `ActionStateHelper.hpp/.cpp` (`moveTo`, `finishMove`, `PathPreview` dans `select`/`deselect`), `Renderer.hpp/.cpp` (`drawPathPreview`, position de marche), `Game.cpp` (ctx `ArrowSprites`, ordre de `update`, `render`, nettoyage dans `unloadStage`), `CMakeLists.txt`, `tests/tests.cpp`, `docs/PLAN.md`, `docs/tour-de-jeu.html` (section déplacement)
+
+## Vérification
+1. Tests (sans fenêtre) :
+   - `pathTo` : cases adjacentes une à une, longueur = distance BFS, contourne l'eau, passe à travers un allié, vide si case inaccessible ;
+   - `arrowPieces` : ligne droite → `Vertical`… + `HeadFromBottom` ; chemin en L → bon coin ; chemin d'une case → un seul bout ;
+   - `PathPreview` : posé à la sélection, rempli quand on survole une case bleue, vide sur une case rouge ou sur soi, retiré à la désélection ;
+   - vitesse : une marche de 5 cases est finie après 0,5 s de `update`, pas avant 0,45 s ;
+   - marche : après `moveTo`, `tile` et état **inchangés**, `Walking` + `BlocksInput` posés, `handleClick` ignoré ; après assez de `update(dt)` → `tile` = arrivée, état `Moved`, `originTile` correct, plus de `Walking` ni de blocage, portées rouges seules ; `facing` = Droite quand la case suivante est à droite ;
+   - `PhaseHelper::update` ne passe pas en phase ennemie pendant la marche du dernier allié.
+2. Rendu hors écran : flèche en L vers une case bleue ; pokémon à mi-chemin entre deux cases en Walk de profil.
+3. En jeu : sélectionner Ouisticram, promener la souris sur les cases bleues (la flèche suit), cliquer : il marche en tournant aux angles, puis on peut attaquer ou passer ; clic droit le ramène.

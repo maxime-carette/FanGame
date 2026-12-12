@@ -1,9 +1,11 @@
 #include "pe/Renderer.hpp"
 
 #include "pe/AnimationHelper.hpp"
+#include "pe/MovementHelper.hpp"
 #include "pe/Resources.hpp"
 #include "pe/components/ActionComponents.hpp"
 #include "pe/components/MapComponents.hpp"
+#include "pe/components/MovementComponents.hpp"
 #include "pe/components/PokemonComponents.hpp"
 #include "pe/components/StageComponents.hpp"
 
@@ -114,6 +116,30 @@ void drawTileRanges(entt::registry& registry, sf::RenderTarget& target)
     }
 }
 
+void drawPathPreview(entt::registry& registry, sf::RenderTarget& target)
+{
+    const MapInfo* map = findMap(registry);
+    const auto* sprites = registry.ctx().find<ArrowSprites>();
+    if (!map || !sprites) {
+        return;
+    }
+    // Une simple vue sur PathPreview : un morceau de fleche par case du chemin.
+    for (auto [entity, preview, info] : registry.view<PathPreview, PokemonInfo>().each()) {
+        if (preview.path.empty() || info.tile == entt::null) {
+            continue;
+        }
+        for (const auto& [tile, piece] : MovementHelper::arrowPieces(registry, info.tile, preview.path)) {
+            const sf::Texture* texture = sprites->textures[static_cast<std::size_t>(piece)];
+            if (!texture) {
+                continue;
+            }
+            sf::Sprite sprite(*texture);
+            sprite.setPosition(tileOrigin(registry.get<TileInfo>(tile), map->tileSize));
+            target.draw(sprite);
+        }
+    }
+}
+
 void drawCursor(entt::registry& registry, sf::RenderTarget& target)
 {
     const MapInfo* map = findMap(registry);
@@ -123,8 +149,8 @@ void drawCursor(entt::registry& registry, sf::RenderTarget& target)
     const float ts = static_cast<float>(map->tileSize);
     const auto& mouse = registry.ctx().get<MouseInfo>();
 
-    // Cadre jaune : l'allie selectionne ; cadre rouge epais : la cible verrouillee.
-    for (auto [entity, info] : registry.view<PokemonInfo, Selected>().each()) {
+    // Cadre jaune : l'allie selectionne (pas pendant sa marche) ; cadre rouge : la cible verrouillee.
+    for (auto [entity, info] : registry.view<PokemonInfo, Selected>(entt::exclude<Walking>).each()) {
         if (info.tile != entt::null) {
             drawTileRect(target, tileOrigin(registry.get<TileInfo>(info.tile), map->tileSize), ts, 0.f,
                          sf::Color::Transparent, sf::Color(255, 220, 60), 2.f);
@@ -159,12 +185,12 @@ void drawPokemon(entt::registry& registry, entt::entity pokemon, sf::RenderTarge
         return;
     }
     const float ts = static_cast<float>(map->tileSize);
-    const sf::Vector2i cell = registry.get<TileInfo>(tile).pos;
     const bool playable = registry.all_of<Playable>(pokemon);
     const bool acted = registry.all_of<HasActed>(pokemon);
 
-    // 1. Ou : point d'appui au sol, centre horizontal, aux 2/3 de la case.
-    const sf::Vector2f ground{cell.x * ts + ts / 2.f, cell.y * ts + ts * 2.f / 3.f};
+    // 1. Ou : en marche, la position de la marche ; sinon le point au sol de sa case.
+    const auto* walking = registry.try_get<Walking>(pokemon);
+    const sf::Vector2f ground = walking ? walking->position : MovementHelper::groundPoint(registry, tile);
 
     // Ombre coloree : bleu = joueur, rouge = ennemi (pas pendant la chute).
     if (!registry.all_of<Fainting>(pokemon)) {
@@ -198,13 +224,16 @@ void drawPokemon(entt::registry& registry, entt::entity pokemon, sf::RenderTarge
 
 void drawPokemons(entt::registry& registry, sf::RenderTarget& target)
 {
-    struct Item { entt::entity entity; sf::Vector2i pos; };
+    struct Item { entt::entity entity; sf::Vector2f pos; };
     std::vector<Item> items;
     for (auto [entity, info] : registry.view<PokemonInfo>().each()) {
         const entt::entity tile = drawTile(registry, entity);
-        if (tile != entt::null) {
-            items.push_back({entity, registry.get<TileInfo>(tile).pos});
+        if (tile == entt::null) {
+            continue;
         }
+        // Position reelle (un pokemon qui marche est entre deux cases).
+        const auto* walking = registry.try_get<Walking>(entity);
+        items.push_back({entity, walking ? walking->position : MovementHelper::groundPoint(registry, tile)});
     }
     // Du haut vers le bas : ceux du dessous passent devant.
     std::sort(items.begin(), items.end(), [](const Item& a, const Item& b) {
