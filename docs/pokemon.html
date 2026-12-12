@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Un pokémon</title>
+<link rel="stylesheet" href="doc.css">
+<style>
+  .layout { display: grid; grid-template-columns: 300px 1fr; gap: 40px; max-width: 1180px; margin: 0 auto; padding: 32px 24px 96px; }
+  @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } .side { position: static !important; } }
+
+  /* Colonne gauche : Evoli, qui reste a l'ecran pendant le defilement */
+  .layout > main { min-width: 0; }
+  .side { position: sticky; top: 64px; align-self: start; max-height: calc(100vh - 76px); overflow-y: auto; }
+  .mon {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+    padding: 18px; box-shadow: var(--shadow); text-align: center;
+  }
+  .mon .face { --s: 2.5; margin: 0 auto; border: 2px solid var(--accent); }
+  /* Le centre de chaque image Donjon Mystere est ~4 px au-dessus du sol : l'ombre est placee la (x3). */
+  .mon .stage-sprite {
+    position: relative; height: 250px; display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(var(--surface-2), var(--surface));
+    border-radius: 12px; margin-top: 12px; overflow: hidden;
+  }
+  .mon .stage-sprite::before {
+    content: ""; position: absolute; left: 50%; top: calc(50% + 12px);
+    width: 54px; height: 18px; transform: translate(-50%, -50%);
+    border-radius: 50%; background: color-mix(in srgb, var(--accent) 45%, transparent);
+  }
+  .mon .stage-sprite .sprite { position: relative; }
+  .mon .name { font-family: "PMD", system-ui; font-size: 30px; margin-top: 10px; }
+  .mon .sub { color: var(--muted); font-size: 14px; }
+  .mon .expr-label { font-size: 12px; color: var(--muted); margin-top: 6px; font-family: Consolas, monospace; }
+
+  .comp-list { list-style: none; padding: 0; margin: 14px 0 0; font-family: Consolas, monospace; font-size: 13.5px; }
+  .comp-list li a {
+    display: flex; justify-content: space-between; gap: 8px; text-decoration: none; color: var(--muted);
+    padding: 5px 10px; border-radius: 8px; border-left: 3px solid transparent;
+  }
+  .comp-list li a:hover { background: var(--surface-2); color: var(--text); }
+  .comp-list li a.active { background: var(--surface); color: var(--text); border-left-color: var(--accent); box-shadow: var(--shadow); }
+  .comp-list .sep { font-family: system-ui; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 14px 10px 4px; }
+
+  /* Colonne droite : un bloc par composant */
+  .comp { min-height: 70vh; padding-top: 12px; }
+  .comp h2 { border-top: none; margin-top: 24px; display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .comp h2 code { font-family: Consolas, monospace; font-size: 26px; background: none; padding: 0; }
+  .kv td:first-child { font-family: Consolas, monospace; white-space: nowrap; }
+  .kv td:nth-child(2) { font-family: Consolas, monospace; color: var(--accent); white-space: nowrap; }
+
+  .expr-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin: 14px 0; }
+  .expr-grid figure { margin: 0; text-align: center; font-size: 12px; color: var(--muted); font-family: Consolas, monospace; }
+  .expr-grid .face { margin: 0 auto 4px; }
+  .expr-grid .missing .face { opacity: .15; }
+  .expr-grid .missing { text-decoration: line-through; }
+
+  .anim-row { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-end; margin: 14px 0; }
+  .anim-row figure { margin: 0; text-align: center; font-size: 13px; color: var(--muted); }
+  .anim-row .sprite { --s: 2; margin: 0 auto 6px; }
+  .state-pill { display: inline-block; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); font-family: Consolas, monospace; font-size: 14px; }
+</style>
+</head>
+<body>
+<nav class="topnav">
+  <span class="brand">PokémonEmblem</span>
+  <a href="architecture.html">1. Démarrage d'une partie</a>
+  <a class="current" href="pokemon.html">2. Un pokémon</a>
+  <a href="tour-de-jeu.html">3. Un tour de jeu</a>
+</nav>
+
+<div class="layout">
+  <!-- ================= Colonne gauche ================= -->
+  <aside class="side">
+    <div class="mon">
+      <div id="face" class="face" style="--sheet:url(../res/pokemon/0133/portrait.png);--col:0;--row:0"></div>
+      <div class="expr-label" id="expr-label">current = Normal</div>
+      <div class="name">Évoli</div>
+      <div class="sub">n° 133 · niveau 5 · <span style="color:var(--accent)">allié</span></div>
+      <div class="stage-sprite">
+        <div id="sprite" class="sprite" style="--sheet:url(../res/pokemon/0133/sprite/Idle-Anim.png);--w:24;--h:32;--n:2;--dur:.53s;--s:3"></div>
+      </div>
+      <div class="expr-label" id="anim-label">Animator.current = Idle</div>
+    </div>
+    <ul class="comp-list" id="comp-list">
+      <li class="sep">toujours là</li>
+      <li><a href="#info"><span>PokemonInfo</span></a></li>
+      <li><a href="#stats"><span>PokemonStats</span></a></li>
+      <li><a href="#moves"><span>PokemonMovePool</span><span>+4</span></a></li>
+      <li><a href="#portrait"><span>PokemonPortrait</span></a></li>
+      <li><a href="#animator"><span>Animator</span></a></li>
+      <li><a href="#playable"><span>Playable</span><span>tag</span></a></li>
+      <li class="sep">pendant un stage</li>
+      <li><a href="#machine"><span>ActionStateMachine</span></a></li>
+      <li><a href="#selected"><span>Selected / Targeted</span></a></li>
+      <li><a href="#acted"><span>HasActed</span><span>tag</span></a></li>
+      <li><a href="#ko"><span>Fainted / Fainting</span></a></li>
+      <li><a href="#stage"><span>StageEntity</span><span>tag</span></a></li>
+    </ul>
+  </aside>
+
+  <!-- ================= Colonne droite ================= -->
+  <main>
+    <h1>Un pokémon</h1>
+    <p class="lead">Dans le code, un pokémon n'est pas une classe : c'est une <b>entité</b> EnTT (un simple numéro) à laquelle
+      on accroche des <b>composants</b> (des structs de données). Fais défiler : Évoli, à gauche, montre l'effet de chaque
+      composant.</p>
+    <div class="note">Les composants du haut sont posés une fois pour toutes par
+      <code>PokemonFactory::createPokemon(registry, 133, 5)</code>. Ceux du bas apparaissent et disparaissent pendant un
+      stage : c'est leur <b>présence</b> qui porte l'information (« sélectionné », « a joué », « KO »…).</div>
+
+    <!-- ---------------------------------------------------------------- -->
+    <section class="comp" id="info" data-expr="Normal" data-anim="idle">
+      <h2><code>PokemonInfo</code><span class="tag">toujours</span></h2>
+      <p>L'identité du pokémon et l'endroit où il se trouve.</p>
+      <table class="kv">
+        <tr><th>Champ</th><th>Évoli</th><th>Explication</th></tr>
+        <tr><td>id</td><td>133</td><td>Numéro de Pokédex. Sert de clé dans <code>pokemon.json</code> et de nom de dossier (<code>res/pokemon/0133</code>).</td></tr>
+        <tr><td>name</td><td>"Évoli"</td><td>Nom affiché.</td></tr>
+        <tr><td>level</td><td>5</td><td>Niveau : les stats en dépendent.</td></tr>
+        <tr><td>experience</td><td>0</td><td>Pas encore utilisé.</td></tr>
+        <tr><td>movePoints</td><td>5</td><td>Nombre de cases parcourables par tour (les cases bleues).</td></tr>
+        <tr><td>tile</td><td>case (3, 12)</td><td>L'<b>entité</b> de la case occupée. <code>entt::null</code> hors stage ou s'il est KO : pour les règles, il n'est alors plus sur la carte.</td></tr>
+      </table>
+    </section>
+
+    <!-- ---------------------------------------------------------------- -->
+    <section class="comp" id="stats" data-expr="Determined" data-anim="idle">
+      <h2><code>PokemonStats</code><span class="tag">toujours</span></h2>
+      <p>Les stats <b>réelles</b> du pokémon, calculées à sa création à partir des stats de base de l'espèce et de son
+        niveau (formule officielle simplifiée, sans IV / EV / nature) :</p>
+<pre>PV          = 2 × base × niveau / 100 + niveau + 10
+autres stats = 2 × base × niveau / 100 + 5</pre>
+      <table class="kv">
+        <tr><th>Champ</th><th>Niv. 5</th><th>Base (pokemon.json)</th></tr>
+        <tr><td>hp / maxHp</td><td>20 / 20</td><td>55</td></tr>
+        <tr><td>attack</td><td>10</td><td>55</td></tr>
+        <tr><td>defense</td><td>10</td><td>50</td></tr>
+        <tr><td>spAttack</td><td>9</td><td>45</td></tr>
+        <tr><td>spDefense</td><td>11</td><td>65</td></tr>
+        <tr><td>speed</td><td>10</td><td>55</td></tr>
+      </table>
+      <p><code>hp</code> baisse pendant les combats ; sous un quart de <code>maxHp</code>, le portrait passe en <b>Pain</b>.</p>
+    </section>
+
+    <!-- ---------------------------------------------------------------- -->
+    <section class="comp" id="moves" data-expr="Happy" data-anim="idle">
+      <h2><code>PokemonMovePool</code><span class="tag">toujours</span></h2>
+      <p>Jusqu'à 4 attaques. Chaque attaque est <b>sa propre entité</b> avec un composant <code>MoveInfo</code> : ses PP
+        appartiennent à ce pokémon-là (deux Évoli n'usent pas les mêmes PP).</p>
+<pre><span class="k">struct</span> <span class="t">PokemonMovePool</span> {
+    std::array&lt;entt::entity, 4&gt; moves;   <span class="c">// les entités attaques</span>
+    <span class="k">int</span> count;                          <span class="c">// combien sont remplies</span>
+    <span class="k">int</span> equipped;                       <span class="c">// l'attaque équipée (index)</span>
+};</pre>
+      <table>
+        <tr><th>#</th><th>MoveInfo</th><th>Cat.</th><th>Puiss.</th><th>Préc.</th><th>PP</th><th>Portée</th></tr>
+        <tr><td>0 ★</td><td>Charge</td><td>physique</td><td>40</td><td>100</td><td>35</td><td>1</td></tr>
+        <tr><td>1</td><td>Vive-Attaque</td><td>physique</td><td>40</td><td>100</td><td>30</td><td>1</td></tr>
+        <tr><td>2</td><td>Météores</td><td>spéciale</td><td>60</td><td>100</td><td>20</td><td>1-2</td></tr>
+        <tr><td>3</td><td>Morsure</td><td>physique</td><td>60</td><td>100</td><td>25</td><td>1</td></tr>
+      </table>
+      <p>★ <b>L'attaque équipée</b> (l'arme de Fire Emblem) : c'est elle qui fixe la portée rouge, qui est utilisée pour
+        attaquer, et avec laquelle le pokémon <b>riposte</b> quand on l'attaque. On la change en cliquant sur une attaque
+        dans le panneau gauche. Plus de PP → la suivante est équipée automatiquement.</p>
+    </section>
+
+    <!-- ---------------------------------------------------------------- -->
+    <section class="comp" id="portrait" data-expr="cycle" data-anim="idle">
+      <h2><code>PokemonPortrait</code><span class="tag">toujours</span></h2>
+      <p>Les têtes du pokémon pour l'interface et les dialogues. La planche <code>portrait.png</code> (200×320) contient
+        20 expressions de 40×40, toujours dans le même ordre. On garde la planche une fois, et pour chaque expression
+        <b>le rectangle</b> où elle se trouve ; case vide = expression non dessinée.</p>
+<pre><span class="k">struct</span> <span class="t">PokemonPortrait</span> {
+    <span class="k">const</span> sf::Texture* sheet;                        <span class="c">// la planche entière</span>
+    std::array&lt;std::optional&lt;sf::IntRect&gt;, 20&gt; faces;   <span class="c">// vide = pas dessinée</span>
+    Expression current = Expression::Normal;          <span class="c">// la tête affichée</span>
+};</pre>
+      <div class="expr-grid" id="expr-grid"></div>
+      <ul>
+        <li><code>PortraitHelper::setExpression</code> : une expression absente donne <b>Normal</b>, donc <code>current</code> désigne toujours une tête qui existe.</li>
+        <li>Sous un quart des PV → <b>Pain</b> automatiquement ; retour à Normal quand les PV remontent.</li>
+        <li>Pour regarder vers la gauche (panneau ennemi, dialogues), on dessine la même tête <b>en miroir</b>.</li>
+      </ul>
+    </section>
+
+    <!-- ---------------------------------------------------------------- -->
+    <section class="comp" id="animator" data-expr="Joyous" data-anim="cycle">
+      <h2><code>Animator</code><span class="tag">toujours</span></h2>
+      <p>Quelle image du sprite afficher sur la carte. Les animations d'une espèce sont dans un <b>catalogue</b> partagé
+        (les 3 Ratentif utilisent le même), rangé dans l'<code>AnimationLibrary</code> de <code>registry.ctx()</code> ;
+        l'Animator ne fait que pointer dessus et retenir où il en est.</p>
+      <div class="anim-row">
+        <figure><div class="sprite" style="--sheet:url(../res/pokemon/0133/sprite/Idle-Anim.png);--w:24;--h:32;--n:2;--dur:.53s"></div>Idle · 2 images · boucle</figure>
+        <figure><div class="sprite" style="--sheet:url(../res/pokemon/0133/sprite/Walk-Anim.png);--w:40;--h:48;--n:7;--dur:.43s"></div>Walk · 7 · boucle</figure>
+        <figure><div class="sprite" style="--sheet:url(../res/pokemon/0133/sprite/Hop-Anim.png);--w:32;--h:80;--n:10;--dur:.4s"></div>Hop · 10 · une fois</figure>
+        <figure><div class="sprite" style="--sheet:url(../res/pokemon/0133/sprite/Faint-Anim.png);--w:40;--h:32;--n:4;--dur:.57s"></div>Faint · 4 · une fois</figure>
+      </div>
+<pre><span class="k">struct</span> <span class="t">Animator</span> {
+    <span class="k">const</span> AnimationCatalog* catalog;   <span class="c">// Idle, Walk, Faint, Hop de l'espèce</span>
+    AnimId current;                      <span class="c">// l'animation jouée</span>
+    Direction facing;                    <span class="c">// = la ligne dans la planche (8 directions)</span>
+    <span class="k">int</span> frame; <span class="k">float</span> elapsed;           <span class="c">// où on en est</span>
+    <span class="k">bool</span> finished;                       <span class="c">// animation non bouclée arrivée au bout</span>
+};</pre>
+      <p><code>AnimationHelper::update(dt)</code> fait avancer les images ; <code>Renderer::drawPokemon</code> dessine
+        l'image courante (colonne = image, ligne = direction) sans rien décider. Durées et tailles viennent de
+        <code>AnimData.xml</code>. Hop se joue quand on sélectionne le pokémon ; Walk est chargée mais pas encore utilisée.</p>
+    </section>
+
+    <!-- ---------------------------------------------------------------- -->
+    <section class="comp" id="playable" data-expr="Inspired" data-anim="idle">
+      <h2><code>Playable</code><span class="tag ally">tag</span></h2>
+      <p>Un tag vide : il n'a aucun champ, seule sa <b>présence</b> compte. Il marque nos pokémon.</p>
+      <ul>
+        <li>Seuls les <code>Playable</code> sont sélectionnables et rejoignent le panneau gauche.</li>
+        <li>« Allié » / « ennemi » se décide par comparaison : même statut <code>Playable</code> = allié (on le traverse,
+          on ne l'attaque pas) ; statut différent = ennemi (il bloque le passage, on peut l'attaquer).</li>
+        <li>Un Ratentif a exactement les mêmes composants qu'Évoli… sauf celui-ci.</li>
+      </ul>
+    </section>
+
+    <!-- ---------------------------------------------------------------- -->
+    <section class="comp" id="machine" data-expr="Determined" data-anim="idle">
+      <h2><code>ActionStateMachine</code><span class="tag temp">phase joueur</span></h2>
+      <p>Ce que le pokémon peut encore faire ce tour-ci. Posée neuve (Idle) sur chaque allié au début de la phase joueur.</p>
+      <p>
+        <span class="state-pill">Idle</span> → <span class="state-pill">Moved</span> → <span class="state-pill">End</span>
+      </p>
+      <p>Idle : peut se déplacer ou attaquer. Moved : déjà déplacé, peut encore attaquer ou passer. End : a fini.
+        <code>originTile</code> garde la case de départ pour annuler un déplacement. Le détail est dans
+        <a href="tour-de-jeu.html">« Un tour de jeu »</a>.</p>
+    </section>
+
+    <!-- ---------------------------------------------------------------- -->
+    <section class="comp" id="selected" data-expr="Surprised" data-anim="hop">
+      <h2><code>Selected</code> / <code>Targeted</code><span class="tag temp">tags</span></h2>
+      <p>Deux tags, au plus une entité chacun, posés et retirés uniquement par <code>ActionStateHelper</code> :</p>
+      <ul>
+        <li><code>Selected</code> : l'allié qu'on est en train de jouer (cadre jaune, panneau gauche verrouillé sur lui). Il fait un petit <b>Hop</b> quand on le sélectionne.</li>
+        <li><code>Targeted</code> : l'ennemi verrouillé comme cible (cadre rouge, prévision et bouton Attaquer à droite).</li>
+      </ul>
+      <p>N'importe quelle partie du code demande simplement <code>registry.view&lt;Selected&gt;()</code>.</p>
+    </section>
+
+    <!-- ---------------------------------------------------------------- -->
+    <section class="comp" id="acted" data-expr="Sigh" data-anim="idle-grey">
+      <h2><code>HasActed</code><span class="tag temp">tag</span></h2>
+      <p>Posé quand la machine arrive à <code>End</code>. Le pokémon est dessiné <b>grisé</b> et n'est plus sélectionnable.
+        Quand tous les alliés sur la carte l'ont, c'est la phase ennemie ; au tour suivant, tous les <code>HasActed</code>
+        sont retirés.</p>
+    </section>
+
+    <!-- ---------------------------------------------------------------- -->
+    <section class="comp" id="ko" data-expr="Pain" data-anim="faint">
+      <h2><code>Fainted</code> / <code>Fainting</code><span class="tag temp">KO</span></h2>
+      <ul>
+        <li><code>Fainted</code> (tag) : cet allié est KO pour le reste du stage. Il reste dans le roster et revient avec
+          tous ses PV à la fin du stage.</li>
+        <li><code>Fainting { tile }</code> : il est en train de tomber. Pour les règles il n'est déjà plus sur la carte
+          (<code>tile = null</code>), mais on le dessine encore sur cette case le temps de l'animation <b>Faint</b>.</li>
+        <li>Pendant la chute, il porte aussi <code>BlocksInput</code> : tant qu'une entité a ce tag, le joueur ne peut
+          rien faire (règle globale, <code>InputLock</code>). À la fin : ennemi détruit, allié masqué, blocage levé.</li>
+      </ul>
+    </section>
+
+    <!-- ---------------------------------------------------------------- -->
+    <section class="comp" id="stage" data-expr="Normal" data-anim="idle">
+      <h2><code>StageEntity</code><span class="tag enemy">tag</span></h2>
+      <p>Évoli ne l'a <b>jamais</b> : il est réservé à ce que le stage crée et détruit (carte, cases, caméra, ennemis et
+        leurs attaques). À la fin du stage, <code>unloadStage</code> détruit tout ce qui le porte d'un coup, et Évoli,
+        qui fait partie du roster, passe au stage suivant.</p>
+      <div class="card">
+        <b>En résumé</b>, un Ratentif ennemi =
+        <code>PokemonInfo</code> + <code>PokemonStats</code> + <code>PokemonMovePool</code> + <code>PokemonPortrait</code>
+        + <code>Animator</code> + <span class="tag enemy">StageEntity</span>, et Évoli =
+        les mêmes + <span class="tag ally">Playable</span>.
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+  // --- Grille des 20 expressions d'Evoli (presentes d'apres sa planche) ---
+  const names = ["Normal","Happy","Pain","Angry","Worried","Sad","Crying","Shouting","TearyEyed","Determined",
+                 "Joyous","Inspired","Surprised","Dizzy","Special0","Special1","Sigh","Stunned","Special2","Special3"];
+  const present = "11111111111111001100"; // detection faite sur res/pokemon/0133/portrait.png
+  const grid = document.getElementById("expr-grid");
+  names.forEach((n, i) => {
+    const fig = document.createElement("figure");
+    if (present[i] === "0") fig.className = "missing";
+    fig.innerHTML = `<div class="face" style="--sheet:url(../res/pokemon/0133/portrait.png);--col:${i % 5};--row:${Math.floor(i / 5)};--s:1.6"></div>${n}`;
+    grid.appendChild(fig);
+  });
+
+  // --- Animations pour la colonne gauche ---
+  const anims = {
+    idle:  { file: "Idle",  w: 24, h: 32, n: 2,  dur: ".53s", label: "Idle" },
+    walk:  { file: "Walk",  w: 40, h: 48, n: 7,  dur: ".43s", label: "Walk" },
+    hop:   { file: "Hop",   w: 32, h: 80, n: 10, dur: ".4s",  label: "Hop" },
+    faint: { file: "Faint", w: 40, h: 32, n: 4,  dur: ".57s", label: "Faint" },
+  };
+  const sprite = document.getElementById("sprite");
+  const face = document.getElementById("face");
+  const exprLabel = document.getElementById("expr-label");
+  const animLabel = document.getElementById("anim-label");
+  let timers = [];
+  function stopTimers() { timers.forEach(t => clearInterval(t)); timers = []; }
+
+  function setAnim(key, grey) {
+    const a = anims[key];
+    sprite.style.setProperty("--sheet", `url(../res/pokemon/0133/sprite/${a.file}-Anim.png)`);
+    sprite.style.setProperty("--w", a.w); sprite.style.setProperty("--h", a.h);
+    sprite.style.setProperty("--n", a.n); sprite.style.setProperty("--dur", a.dur);
+    sprite.style.filter = grey ? "grayscale(1) brightness(.75)" : "";
+    animLabel.textContent = `Animator.current = ${a.label}` + (grey ? "  (grisé : HasActed)" : "");
+  }
+  function setFace(i) {
+    face.style.setProperty("--col", i % 5); face.style.setProperty("--row", Math.floor(i / 5));
+    exprLabel.textContent = `current = ${names[i]}`;
+  }
+  function apply(section) {
+    stopTimers();
+    const expr = section.dataset.expr, anim = section.dataset.anim;
+    if (expr === "cycle") {
+      // Fait defiler les expressions dessinees de la planche
+      const avail = [...present].map((c, i) => c === "1" ? i : -1).filter(i => i >= 0);
+      let k = 0; setFace(avail[0]);
+      timers.push(setInterval(() => { k = (k + 1) % avail.length; setFace(avail[k]); }, 700));
+    } else {
+      setFace(names.indexOf(expr));
+    }
+    if (anim === "cycle") {
+      const order = ["idle", "walk", "hop", "faint"]; let k = 0; setAnim(order[0]);
+      timers.push(setInterval(() => { k = (k + 1) % order.length; setAnim(order[k]); }, 1600));
+    } else {
+      setAnim(anim === "idle-grey" ? "idle" : anim, anim === "idle-grey");
+    }
+    document.querySelectorAll("#comp-list a").forEach(a =>
+      a.classList.toggle("active", a.getAttribute("href") === "#" + section.id));
+  }
+  // --- La section la plus visible pilote la colonne gauche ---
+  const sections = [...document.querySelectorAll(".comp")];
+  const observer = new IntersectionObserver(entries => {
+    const visible = entries.filter(e => e.isIntersecting).sort((a, b) => b.intersectionRatio - a.intersectionRatio);
+    if (visible.length) apply(visible[0].target);
+  }, { rootMargin: "-35% 0px -45% 0px", threshold: [0, .25, .5, 1] });
+  sections.forEach(s => observer.observe(s));
+  apply(sections[0]);
+</script>
+</body>
+</html>

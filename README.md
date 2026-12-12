@@ -3,6 +3,14 @@
 Combat tactique façon Fire Emblem avec des pokémon (sprites Donjon Mystère). C++20, SFML 3, EnTT, nlohmann/json, pugixml.
 Le plan de conception est dans [docs/PLAN.md](docs/PLAN.md).
 
+## Documentation
+
+Trois pages HTML à ouvrir dans un navigateur (elles utilisent les images de `res/`) :
+
+- [docs/architecture.html](docs/architecture.html) — démarrage d'une partie : base de données, roster, chargement d'un stage, boucle du jeu.
+- [docs/pokemon.html](docs/pokemon.html) — un pokémon et ses composants, avec Évoli qui réagit à chaque section.
+- [docs/tour-de-jeu.html](docs/tour-de-jeu.html) — un tour de jeu : machine à états, portées, combat, KO, phases.
+
 ## Compiler
 
 CMake télécharge les dépendances au premier configure.

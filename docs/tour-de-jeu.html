@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Un tour de jeu</title>
+<link rel="stylesheet" href="doc.css">
+<style>
+  .layers td:first-child { font-weight: 600; white-space: nowrap; }
+  .sm svg { width: 100%; max-width: 760px; height: auto; display: block; margin: 8px auto; }
+  .sm .node rect { fill: var(--surface); stroke: var(--accent); stroke-width: 2; }
+  .sm .node.end rect { stroke: var(--muted); }
+  .sm .node text { fill: var(--text); font-family: "PMD", system-ui; font-size: 22px; }
+  .sm .edge { stroke: var(--muted); stroke-width: 2; fill: none; }
+  .sm .edge.back { stroke-dasharray: 6 5; }
+  .sm .lbl { fill: var(--muted); font: 13px Consolas, monospace; }
+  .sm .lbl.k { fill: var(--accent); }
+  .formula {
+    font-family: Consolas, monospace; font-size: 18px; text-align: center;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px; margin: 14px 0;
+  }
+  .formula .hl { color: var(--accent); }
+  .timeline { list-style: none; padding: 0; margin: 14px 0; border-left: 3px solid var(--border); }
+  .timeline li { position: relative; padding: 4px 0 14px 22px; }
+  .timeline li::before {
+    content: ""; position: absolute; left: -8px; top: 9px; width: 13px; height: 13px; border-radius: 50%;
+    background: var(--surface); border: 3px solid var(--accent);
+  }
+  .timeline li.lock::before { border-color: var(--enemy); }
+  .timeline b { font-family: Consolas, monospace; font-size: 14px; }
+</style>
+</head>
+<body>
+<nav class="topnav">
+  <span class="brand">PokémonEmblem</span>
+  <a href="architecture.html">1. Démarrage d'une partie</a>
+  <a href="pokemon.html">2. Un pokémon</a>
+  <a class="current" href="tour-de-jeu.html">3. Un tour de jeu</a>
+</nav>
+
+<main class="page">
+  <h1>Un tour de jeu</h1>
+  <p class="lead">Ce qui se passe entre un clic et la fin du tour : la machine à états de chaque pokémon, les cases
+    bleues et rouges, la prévision, le calcul des dégâts, la riposte, le KO, puis le passage à la phase suivante.</p>
+
+  <h2>Trois couches qui ne se mélangent pas</h2>
+  <table class="layers">
+    <tr><th>Couche</th><th>Question</th><th>Où</th><th>Quand ça change</th></tr>
+    <tr><td>Règles</td><td>Que peut-il encore faire ? Combien de dégâts ?</td><td><code>ActionStateMachine</code>, <code>ActionStateHelper</code>, <code>AttackHelper</code></td><td>instantanément, au clic</td></tr>
+    <tr><td>Affichage</td><td>Quelle image montrer ?</td><td><code>Animator</code>, <code>AnimationHelper</code>, <code>Renderer</code></td><td>image par image, dans <code>update(dt)</code></td></tr>
+    <tr><td>Blocage</td><td>Le joueur peut-il cliquer ?</td><td>tag <code>BlocksInput</code>, <code>InputLock</code></td><td>tant que quelque chose doit être vu jusqu'au bout</td></tr>
+  </table>
+  <p>Les règles ne savent rien des animations : une attaque est entièrement calculée dans l'appel qui la lance, ce qui
+    rend tout testable sans fenêtre. Les animations montrent ensuite ce qui s'est passé.</p>
+
+  <!-- ===================================================================== -->
+  <h2><span class="step-no">1</span>Du clic à l'action</h2>
+  <div class="flow">
+    <div class="box"><b>handleEvents</b><span>événement SFML « clic gauche »</span></div>
+    <div class="arrow">→</div>
+    <div class="box"><b>MouseHelper::onLeftClick</b><span>sur un panneau ou sur la carte ?</span></div>
+    <div class="arrow">→</div>
+    <div class="box"><b>Interface::hitTest</b><span>panneau : attaque à équiper, bouton Attaquer</span></div>
+    <div class="arrow">ou</div>
+    <div class="box"><b>ActionStateHelper::handleClick</b><span>carte : c'est la machine à états qui décide</span></div>
+  </div>
+  <p>La souris ne contient <b>aucune règle</b>. Le clic droit (ou Échap) appelle <code>handleCancel</code>. Toutes ces
+    entrées passent d'abord par <code>ActionStateHelper::inputEnabled</code> :</p>
+<pre>inputEnabled = phase joueur  &amp;&amp;  stage pas terminé  &amp;&amp;  !InputLock::isLocked(registry)</pre>
+  <p>Le survol, les panneaux et la caméra, eux, marchent toujours.</p>
+
+  <!-- ===================================================================== -->
+  <h2><span class="step-no">2</span>La machine à états d'un pokémon</h2>
+  <p>Au début de chaque phase joueur, chaque allié présent reçoit une <code>ActionStateMachine</code> neuve, en
+    <b>Idle</b>. Quatre chemins possibles pendant le tour :</p>
+  <div class="sm">
+    <svg viewBox="0 0 760 260" role="img" aria-label="Idle vers Moved par moveTo, Idle ou Moved vers End par attack ou endTurn, Moved vers Idle par cancelMove">
+      <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+        <path d="M0,0 L10,5 L0,10 z" fill="currentColor" style="color: var(--muted)"/></marker></defs>
+      <g class="node"><rect x="30" y="100" width="150" height="60" rx="14"/><text x="105" y="139" text-anchor="middle">Idle</text></g>
+      <g class="node"><rect x="305" y="20" width="150" height="60" rx="14"/><text x="380" y="59" text-anchor="middle">Moved</text></g>
+      <g class="node end"><rect x="580" y="100" width="150" height="60" rx="14"/><text x="655" y="139" text-anchor="middle">End</text></g>
+      <path class="edge" d="M180,115 C230,70 260,55 305,50" marker-end="url(#arr)"/>
+      <text class="lbl k" x="200" y="62">moveTo</text>
+      <path class="edge back" d="M320,80 C280,120 230,140 182,140" marker-end="url(#arr)"/>
+      <text class="lbl" x="30" y="86">cancelMove (clic droit) ⤶</text>
+      <path class="edge" d="M455,50 C510,55 540,75 590,102" marker-end="url(#arr)"/>
+      <text class="lbl k" x="470" y="40">attack / endTurn</text>
+      <path class="edge" d="M180,135 C320,230 450,230 580,140" marker-end="url(#arr)"/>
+      <text class="lbl k" x="300" y="232">attack / endTurn (attaquer ou passer sans bouger)</text>
+      <text class="lbl" x="600" y="190">+ tag HasActed</text>
+    </svg>
+  </div>
+  <p>Attaquer n'est pas un état qui dure : on passe directement à <b>End</b>. Chaque action vérifie elle-même si elle est
+    permise (<code>canMove</code>, <code>canAttack</code>, <code>canAttackTarget</code>, <code>canEnd</code>) : l'IA
+    ennemie pourra appeler les mêmes fonctions sans passer par la souris.</p>
+
+  <h3>Ce que fait un clic sur la carte</h3>
+  <table>
+    <tr><th>Situation</th><th>Clic sur</th><th>Effet</th></tr>
+    <tr><td>rien de sélectionné</td><td>un allié qui n'a pas fini</td><td>sélection (tag <code>Selected</code>, petit saut Hop) + portées</td></tr>
+    <tr><td>sélectionné, Idle</td><td>une case bleue libre</td><td><code>moveTo</code> → Moved</td></tr>
+    <tr><td>sélectionné, Idle ou Moved</td><td>un ennemi attaquable, pas encore ciblé</td><td>il devient la cible (tag <code>Targeted</code>), prévision à droite</td></tr>
+    <tr><td>sélectionné, Idle ou Moved</td><td>l'ennemi déjà ciblé (ou bouton Attaquer)</td><td><code>attack</code> → End</td></tr>
+    <tr><td>sélectionné, Idle ou Moved</td><td>lui-même</td><td><code>endTurn</code> (« passer »)</td></tr>
+    <tr><td>sélectionné</td><td>un autre allié disponible</td><td>change de sélection (l'ancien garde son état)</td></tr>
+    <tr><td>sélectionné</td><td>ailleurs</td><td>désélection</td></tr>
+  </table>
+  <p>Clic droit : retire d'abord la cible ; sinon annule le déplacement (retour à la case d'origine) ; sinon désélectionne.</p>
+
+  <!-- ===================================================================== -->
+  <h2><span class="step-no">3</span>Les cases bleues et rouges</h2>
+  <div class="grid-2">
+    <div>
+      <p><code>RangeHelper::showRanges</code> pose un composant <code>TileRange</code> sur les cases, selon l'état :</p>
+      <ul>
+        <li><b>Idle</b> : bleu = où il peut aller ; rouge = ce que l'attaque équipée peut toucher depuis ces cases.</li>
+        <li><b>Moved</b> : pas de bleu ; rouge = ce qu'il peut toucher depuis sa case actuelle.</li>
+        <li><b>End</b> : rien.</li>
+      </ul>
+      <p>Le bleu vient d'un <b>parcours en largeur</b> (BFS) : on part de sa case, on visite les 4 voisines (coût 1),
+        puis leurs voisines (coût 2)… jusqu'à épuiser ses points de mouvement. Murs, eau et ennemis bloquent ; un allié
+        se traverse mais on ne peut pas s'y arrêter.</p>
+      <p>Le rouge utilise la portée de <b>l'attaque équipée</b> (distance en cases, sans diagonale) : changer d'attaque
+        dans le panneau change le rouge.</p>
+    </div>
+    <figure>
+      <img src="apercu_animations.png" alt="Gobou sélectionné : cases bleues et rouges">
+      <figcaption>Gobou sélectionné (4 points de mouvement, Charge équipée, portée 1).</figcaption>
+    </figure>
+  </div>
+
+  <!-- ===================================================================== -->
+  <h2><span class="step-no">4</span>Viser : deux clics et une prévision</h2>
+  <p>Survoler un ennemi attaquable affiche déjà la <b>prévision</b> dans le panneau droit (<code>AttackHelper::forecast</code>) :
+    dégâts, chance de toucher, PV restants, riposte prévue. Le premier clic sur l'ennemi le <b>verrouille</b> comme cible,
+    le deuxième clic (ou le bouton Attaquer) lance l'attaque. Rapide, et pas d'attaque par erreur.</p>
+  <figure>
+    <img src="apercu_combat.png" alt="Prévision de combat">
+    <figcaption>Ouisticram déplacé, Flammèche équipée (portée 1-2), Ratentif ciblé : 6 dégâts, pas de riposte
+      (Ratentif n'a que des attaques au contact).</figcaption>
+  </figure>
+
+  <!-- ===================================================================== -->
+  <h2><span class="step-no">5</span>Le calcul des dégâts</h2>
+  <div class="formula">
+    dégâts = max(1, <span class="hl">A</span> + bonus case attaquant + puissance / 10
+    − (<span class="hl">D</span> + bonus case défenseur))
+  </div>
+  <ul>
+    <li>Attaque <b>physique</b> : A = Attaque, D = Défense. Attaque <b>spéciale</b> : A = Att. spé., D = Déf. spé.</li>
+    <li>Bonus de case (+2) : case Attaque pour une attaque physique, case Att. spé. pour une spéciale, case Défenses
+      pour le défenseur.</li>
+    <li>Chance de toucher = précision de l'attaque. Chaque attaque coûte 1 PP, même ratée.</li>
+  </ul>
+  <div class="card">
+    <b>Exemple</b> : Évoli (Attaque 10) utilise Charge (puissance 40) sur un Ratentif niveau 4 (Défense 8, 17 PV).<br>
+    10 + 40 / 10 − 8 = <b>6 dégâts</b> → Ratentif passe à 11 PV. Il survit et Évoli est à portée de sa Charge équipée :
+    il <b>riposte</b> 9 + 4 − 10 = <b>3 dégâts</b> → Évoli passe à 17 PV.
+  </div>
+  <p>Les valeurs d'équilibrage sont regroupées dans <code>include/pe/CombatRules.hpp</code> :</p>
+  <table>
+    <tr><th>Constante</th><th>Valeur</th><th>Rôle</th></tr>
+    <tr><td><code>kPowerDivisor</code></td><td>10</td><td>la puissance compte pour puissance / 10</td></tr>
+    <tr><td><code>kTileBonus</code></td><td>2</td><td>bonus des cases Attaque, Att. spé., Défenses</td></tr>
+    <tr><td><code>kHealPercent</code></td><td>10</td><td>% des PV max rendus par une case Soin en début de phase</td></tr>
+    <tr><td><code>kMinDamage</code></td><td>1</td><td>dégâts minimum</td></tr>
+  </table>
+
+  <!-- ===================================================================== -->
+  <h2><span class="step-no">6</span>Un échange, pas à pas</h2>
+  <p><code>ActionStateHelper::attack</code> appelle <code>AttackHelper::resolve(attaquant, attaque, défenseur)</code>.
+    Tout est calculé dans cet appel :</p>
+  <ul class="timeline">
+    <li><b>strike</b> : PP − 1, tirage de précision (<code>CombatRng</code>), dégâts si touché. Sous un quart de ses PV, le défenseur prend la tête <b>Pain</b>.</li>
+    <li><b>riposte</b> : si le défenseur survit, que l'attaquant est à portée de <b>son attaque équipée</b> et qu'elle a des PP, il frappe en retour (même calcul).</li>
+    <li><b>PP</b> : une attaque tombée à 0 PP est remplacée automatiquement par la suivante qui en a.</li>
+    <li><b>LastCombat</b> : le résultat est gardé pour la ligne « Dernier combat » de l'interface.</li>
+    <li class="lock"><b>knockOut</b> : un pokémon à 0 PV quitte la carte tout de suite pour les règles. S'il a une
+      animation Faint, il reçoit <code>Fainting</code> + <code>BlocksInput</code> et tombe ; à la fin de l'animation,
+      l'ennemi est détruit (l'allié reste dans le roster, tag <code>Fainted</code>).</li>
+    <li><b>checkOutcome</b> : plus d'ennemi sur la carte → Victoire ; plus d'allié → Défaite. Calculé dès le coup,
+      même si une chute est encore en train de se jouer.</li>
+    <li><b>endTurn</b> : l'attaquant passe à End (grisé), sauf s'il est tombé sur la riposte.</li>
+  </ul>
+
+  <!-- ===================================================================== -->
+  <h2><span class="step-no">7</span>La règle globale de blocage</h2>
+  <div class="note">Tant qu'<b>une</b> entité porte le tag <code>BlocksInput</code>, le joueur ne peut rien faire, et les
+    phases attendent. Celui qui a besoin de faire attendre pose le tag, puis le retire quand il a fini.</div>
+  <p>Aujourd'hui, seule la chute au KO l'utilise. Demain : une réplique de dialogue, l'animation d'une attaque, un
+    déplacement case par case… sans toucher à la règle (<code>InputLock::isLocked</code>). Le petit saut (Hop) de la
+    sélection, lui, ne bloque pas.</p>
+
+  <!-- ===================================================================== -->
+  <h2><span class="step-no">8</span>Les phases</h2>
+  <div class="flow">
+    <div class="box"><b>Phase joueur</b><span>machines neuves (Idle), soin des alliés sur une case Soin</span></div>
+    <div class="arrow">→</div>
+    <div class="box"><b>tous les alliés ont HasActed</b><span><code>PhaseHelper::allPlayersActed</code></span></div>
+    <div class="arrow">→</div>
+    <div class="box"><b>Phase ennemie</b><span>soin des ennemis ; pas encore d'IA, ils ne font rien</span></div>
+    <div class="arrow">→</div>
+    <div class="box"><b>tour + 1</b><span>retour à la phase joueur</span></div>
+  </div>
+  <p><code>PhaseHelper::update</code> est appelé à chaque image. Il ne fait rien tant que le stage est terminé ou qu'une
+    entité bloque les interactions : la phase ennemie n'arrive donc jamais au milieu d'une chute.</p>
+
+  <h2>Et ensuite</h2>
+  <ul>
+    <li><b>IA ennemie</b> : en phase ennemie, chaque ennemi choisira une case et une cible, puis appellera les mêmes
+      <code>moveTo</code> / <code>attack</code> que le joueur.</li>
+    <li><b>Mise en scène du combat</b> : l'échange est déjà calculé ; une scène pourra le rejouer (animations Attack,
+      Hurt…) en posant <code>BlocksInput</code> le temps de l'afficher.</li>
+    <li><b>Dialogues</b> : déclenchés à des moments précis (début de tour, KO, combat entre deux pokémon), avec les
+      expressions de <code>PokemonPortrait</code>, et bloquants de la même façon.</li>
+  </ul>
+</main>
+</body>
+</html>

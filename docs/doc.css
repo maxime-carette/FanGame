@@ -1,0 +1,164 @@
+/* Feuille de style commune aux docs PokemonEmblem */
+@font-face {
+  font-family: "PMD";
+  src: url("../res/font/pkmn-mystery-dungeon-extended.otf");
+}
+
+:root {
+  --bg: #f4f1ea;
+  --surface: #ffffff;
+  --surface-2: #ece7dc;
+  --text: #1d2230;
+  --muted: #5d6475;
+  --border: #d9d2c3;
+  --accent: #2f5bd3;      /* allie */
+  --enemy: #d24545;       /* ennemi */
+  --gold: #b8860b;        /* attaque equipee, selection */
+  --green: #2e8b57;
+  --code-bg: #1f2433;
+  --code-text: #e6e9f2;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .06), 0 4px 16px rgba(0, 0, 0, .05);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #141824;
+    --surface: #1c2131;
+    --surface-2: #252b3e;
+    --text: #e8ebf3;
+    --muted: #9aa3b8;
+    --border: #323a52;
+    --accent: #6f95ff;
+    --enemy: #ff7676;
+    --gold: #f0c64a;
+    --green: #5fd08f;
+    --code-bg: #0f1220;
+    --code-text: #e6e9f2;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 4px 16px rgba(0, 0, 0, .25);
+  }
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+a { color: var(--accent); }
+img { max-width: 100%; }
+
+/* --- Barre de navigation entre les 3 docs --- */
+.topnav {
+  position: sticky; top: 0; z-index: 10;
+  display: flex; gap: 4px; flex-wrap: wrap; align-items: center;
+  padding: 10px 24px;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--border);
+}
+.topnav .brand { font-family: "PMD", system-ui; font-size: 20px; margin-right: 16px; }
+.topnav a {
+  text-decoration: none; color: var(--muted);
+  padding: 6px 12px; border-radius: 8px; font-size: 14px;
+}
+.topnav a:hover { background: var(--surface-2); color: var(--text); }
+.topnav a.current { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+
+/* --- Mise en page --- */
+.page { max-width: 1040px; margin: 0 auto; padding: 32px 24px 96px; }
+h1, h2, h3 { font-family: "PMD", system-ui; font-weight: normal; line-height: 1.2; }
+h1 { font-size: 44px; margin: 8px 0 4px; }
+h2 { font-size: 30px; margin: 56px 0 12px; padding-top: 8px; border-top: 1px solid var(--border); }
+h3 { font-size: 22px; margin: 28px 0 8px; }
+.lead { font-size: 18px; color: var(--muted); max-width: 760px; }
+.step-no {
+  display: inline-grid; place-items: center;
+  width: 34px; height: 34px; border-radius: 50%;
+  background: var(--accent); color: #fff; font-size: 18px; margin-right: 10px;
+  vertical-align: middle; font-family: "PMD", system-ui;
+}
+
+/* --- Code --- */
+code { font-family: Consolas, "Cascadia Mono", monospace; font-size: .92em; }
+:not(pre) > code { background: var(--surface-2); padding: 1px 6px; border-radius: 5px; }
+pre {
+  background: var(--code-bg); color: var(--code-text);
+  padding: 16px 18px; border-radius: 10px; overflow-x: auto;
+  font-size: 13.5px; line-height: 1.55; margin: 12px 0;
+}
+pre .c { color: #7f8aa8; }      /* commentaire */
+pre .k { color: #ff9e64; }      /* mot-cle */
+pre .s { color: #9ece6a; }      /* chaine */
+pre .t { color: #7dcfff; }      /* type */
+.file-label {
+  display: inline-block; font-size: 12px; color: var(--muted);
+  font-family: Consolas, monospace; margin-top: 12px;
+}
+
+/* --- Cartes, grilles, tableaux --- */
+.card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 12px; padding: 18px 20px; box-shadow: var(--shadow);
+}
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+@media (max-width: 760px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 15px; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
+figure { margin: 16px 0; }
+figure img { border-radius: 10px; border: 1px solid var(--border); display: block; }
+figcaption { font-size: 14px; color: var(--muted); margin-top: 6px; }
+.pixel { image-rendering: pixelated; }
+.note {
+  border-left: 4px solid var(--gold); background: var(--surface);
+  padding: 12px 16px; border-radius: 0 10px 10px 0; margin: 16px 0;
+}
+.tag {
+  display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 999px;
+  background: var(--surface-2); color: var(--muted); border: 1px solid var(--border);
+  font-family: Consolas, monospace;
+}
+.tag.ally { color: var(--accent); }
+.tag.enemy { color: var(--enemy); }
+.tag.temp { color: var(--gold); }
+
+/* --- Schema de flux (etapes reliees) --- */
+.flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; margin: 16px 0; }
+.flow .box {
+  flex: 1 1 150px; background: var(--surface); border: 1px solid var(--border);
+  border-radius: 10px; padding: 10px 12px; box-shadow: var(--shadow);
+}
+.flow .box b { display: block; font-family: Consolas, monospace; font-size: 14px; }
+.flow .box span { font-size: 13px; color: var(--muted); }
+.flow .arrow { align-self: center; color: var(--muted); font-size: 22px; }
+
+/* --- Sprites Donjon Mystere animes en CSS ---
+   --w / --h : taille d'une image ; --n : nombre d'images ; --dur : duree d'un tour ; --s : echelle */
+.sprite {
+  --s: 3;
+  width: calc(var(--w) * var(--s) * 1px);
+  height: calc(var(--h) * var(--s) * 1px);
+  background-image: var(--sheet);
+  background-repeat: no-repeat;
+  background-size: calc(var(--w) * var(--n) * var(--s) * 1px) calc(var(--h) * 8 * var(--s) * 1px);
+  image-rendering: pixelated;
+  animation: sprite-play var(--dur) steps(var(--n)) infinite;
+}
+@keyframes sprite-play {
+  from { background-position-x: 0; }
+  to { background-position-x: calc(var(--w) * var(--n) * var(--s) * -1px); }
+}
+@media (prefers-reduced-motion: reduce) { .sprite { animation: none; } }
+
+/* Portrait 40x40 pris dans la planche 200x320 : --col / --row */
+.face {
+  --s: 2;
+  width: calc(40px * var(--s)); height: calc(40px * var(--s));
+  background-image: var(--sheet);
+  background-size: calc(200px * var(--s)) calc(320px * var(--s));
+  background-position: calc(var(--col) * -40px * var(--s)) calc(var(--row) * -40px * var(--s));
+  image-rendering: pixelated;
+  border-radius: 8px;
+}

@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Démarrage d'une partie</title>
+<link rel="stylesheet" href="doc.css">
+<style>
+  .starters { display: flex; gap: 18px; flex-wrap: wrap; margin: 12px 0; }
+  .starter { text-align: center; font-size: 14px; color: var(--muted); }
+  .starter .face { margin: 0 auto 6px; }
+  .stage-files { display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 760px) { .stage-files { grid-template-columns: 1fr; } }
+  .bg-preview { image-rendering: pixelated; width: 240px; border-radius: 8px; border: 1px solid var(--border); }
+  .ctx-table td:first-child { white-space: nowrap; font-family: Consolas, monospace; font-size: 14px; }
+  .count { font-family: "PMD", system-ui; font-size: 26px; color: var(--accent); }
+</style>
+</head>
+<body>
+<nav class="topnav">
+  <span class="brand">PokémonEmblem</span>
+  <a class="current" href="architecture.html">1. Démarrage d'une partie</a>
+  <a href="pokemon.html">2. Un pokémon</a>
+  <a href="tour-de-jeu.html">3. Un tour de jeu</a>
+</nav>
+
+<main class="page">
+  <h1>Démarrage d'une partie</h1>
+  <p class="lead">De <code>main()</code> jusqu'au premier clic : ce qu'on charge, dans quel ordre, et quelles entités
+    existent quand le stage commence. Vue d'ensemble, sans entrer dans le détail des règles.</p>
+
+  <div class="flow">
+    <div class="box"><b>initLibraries</b><span>fenêtre + base de données + objets globaux</span></div>
+    <div class="arrow">→</div>
+    <div class="box"><b>createNewGame</b><span>les 4 pokémon de départ (le roster)</span></div>
+    <div class="arrow">→</div>
+    <div class="box"><b>loadStage</b><span>carte, tuiles, ennemis, caméra</span></div>
+    <div class="arrow">→</div>
+    <div class="box"><b>stageLoop</b><span>événements / mise à jour / dessin, 60 fois par seconde</span></div>
+    <div class="arrow">→</div>
+    <div class="box"><b>unloadStage</b><span>on détruit le stage, le roster reste</span></div>
+  </div>
+
+  <span class="file-label">src/main.cpp</span>
+<pre><span class="t">sf::RenderWindow</span> window;
+<span class="t">entt::registry</span> registry;            <span class="c">// toutes les entités et tous les objets globaux du jeu</span>
+
+pe::initLibraries(registry, window);
+<span class="k">const auto</span> roster = pe::createNewGame(registry);
+
+pe::loadStage(registry, roster, <span class="s">"res/stage/01/map.json"</span>);
+pe::stageLoop(registry, window);       <span class="c">// tourne tant qu'on est dans le stage</span>
+pe::unloadStage(registry);</pre>
+
+  <div class="note">Tout le jeu tient dans <b>un seul</b> <code>entt::registry</code>. Les pokémon, les attaques, la carte, chaque
+    case et la caméra y sont des <b>entités</b> portant des <b>composants</b> (des structs). Ce qui n'est pas une entité
+    (la base de données, le cache de textures, l'état du stage…) est rangé dans <code>registry.ctx()</code>, une petite
+    boîte d'objets globaux.</div>
+
+  <!-- ===================================================================== -->
+  <h2><span class="step-no">1</span>initLibraries : fenêtre et objets globaux</h2>
+  <p>Crée la fenêtre (1280×720, 60 images/s) puis appelle <code>initData</code>, qui remplit <code>registry.ctx()</code>.
+    <code>initData</code> n'ouvre pas de fenêtre : c'est elle que les tests utilisent.</p>
+
+  <table class="ctx-table">
+    <tr><th>Objet dans <code>ctx</code></th><th>Rôle</th><th>Durée de vie</th></tr>
+    <tr><td>GameDatabase</td><td>Espèces (<code>pokemon.json</code>) et attaques (<code>moves.json</code>)</td><td>toute la partie</td></tr>
+    <tr><td>TextureCache</td><td>Chaque image chargée une seule fois (sprites, portraits)</td><td>toute la partie</td></tr>
+    <tr><td>AnimationLibrary</td><td>Un catalogue d'animations par espèce, partagé</td><td>toute la partie</td></tr>
+    <tr><td>UiResources</td><td>La police de l'interface (<code>res/font/</code>)</td><td>toute la partie</td></tr>
+    <tr><td>Roster</td><td>La liste de nos pokémon</td><td>toute la partie</td></tr>
+    <tr><td>CombatRng</td><td>Le tirage au sort des attaques (précision)</td><td>toute la partie</td></tr>
+    <tr><td>StageState</td><td>Phase (joueur / ennemi), tour, victoire / défaite, mode debug</td><td>remis à zéro à chaque stage</td></tr>
+    <tr><td>StageResources</td><td>L'image de fond du stage</td><td>libérée à la fin du stage</td></tr>
+    <tr><td>MouseInfo</td><td>Case et pokémon survolés</td><td>remis à zéro à chaque stage</td></tr>
+    <tr><td>LastCombat</td><td>Résultat du dernier échange, pour l'interface</td><td>remis à zéro à chaque stage</td></tr>
+  </table>
+
+  <h3>La base de données</h3>
+  <p>Deux fichiers JSON écrits à la main, relus au démarrage par <code>loadDatabase</code> (<code>src/Database.cpp</code>).
+    Ils contiennent les <b>valeurs de base</b> d'une espèce, pas celles d'un pokémon précis : les stats réelles dépendent
+    du niveau et sont calculées à la création.</p>
+  <div class="grid-2">
+    <div>
+      <span class="file-label">res/data/pokemon.json (extrait)</span>
+<pre>{
+  <span class="s">"133"</span>: {
+    <span class="s">"name"</span>: <span class="s">"Évoli"</span>, <span class="s">"type"</span>: <span class="s">"normal"</span>,
+    <span class="s">"base"</span>: { <span class="s">"hp"</span>: 55, <span class="s">"atk"</span>: 55, <span class="s">"def"</span>: 50,
+              <span class="s">"spAtk"</span>: 45, <span class="s">"spDef"</span>: 65, <span class="s">"speed"</span>: 55 },
+    <span class="s">"movePoints"</span>: 5,
+    <span class="s">"moves"</span>: [<span class="s">"tackle"</span>, <span class="s">"quick_attack"</span>, <span class="s">"swift"</span>, <span class="s">"bite"</span>]
+  }
+}</pre>
+    </div>
+    <div>
+      <span class="file-label">res/data/moves.json (extrait)</span>
+<pre>{
+  <span class="s">"tackle"</span>: { <span class="s">"name"</span>: <span class="s">"Charge"</span>,
+    <span class="s">"category"</span>: <span class="s">"physical"</span>, <span class="s">"power"</span>: 40,
+    <span class="s">"accuracy"</span>: 100, <span class="s">"pp"</span>: 35,
+    <span class="s">"rangeMin"</span>: 1, <span class="s">"rangeMax"</span>: 1 },
+  <span class="s">"swift"</span>: { <span class="s">"name"</span>: <span class="s">"Météores"</span>,
+    <span class="s">"category"</span>: <span class="s">"special"</span>, <span class="s">"power"</span>: 60,
+    <span class="s">"accuracy"</span>: 100, <span class="s">"pp"</span>: 20,
+    <span class="s">"rangeMin"</span>: 1, <span class="s">"rangeMax"</span>: 2 }
+}</pre>
+    </div>
+  </div>
+  <p>Le chargement refuse les erreurs avec un message clair : attaque inconnue, plus de 4 attaques, catégorie autre que
+    <code>physical</code> / <code>special</code>, portée invalide. Le jeu s'arrête plutôt que de démarrer avec des données fausses.</p>
+
+  <!-- ===================================================================== -->
+  <h2><span class="step-no">2</span>createNewGame : nos pokémon</h2>
+  <p>Lit <code>res/data/new_game.json</code> et crée les pokémon de départ, tous niveau 5. Chacun reçoit le tag
+    <code>Playable</code> (« c'est un des nôtres »). Ils forment le <b>roster</b> : ces entités ne sont <b>jamais détruites</b>,
+    elles passent d'un stage à l'autre.</p>
+  <div class="grid-2">
+    <div>
+      <span class="file-label">res/data/new_game.json</span>
+<pre>{ <span class="s">"starters"</span>: [
+  { <span class="s">"pokemonId"</span>: 133, <span class="s">"level"</span>: 5 },
+  { <span class="s">"pokemonId"</span>: 258, <span class="s">"level"</span>: 5 },
+  { <span class="s">"pokemonId"</span>: 390, <span class="s">"level"</span>: 5 },
+  { <span class="s">"pokemonId"</span>: 722, <span class="s">"level"</span>: 5 }
+] }</pre>
+    </div>
+    <div class="starters">
+      <div class="starter"><div class="face" style="--sheet:url(../res/pokemon/0133/portrait.png);--col:0;--row:0"></div>Évoli · 133</div>
+      <div class="starter"><div class="face" style="--sheet:url(../res/pokemon/0258/portrait.png);--col:0;--row:0"></div>Gobou · 258</div>
+      <div class="starter"><div class="face" style="--sheet:url(../res/pokemon/0390/portrait-0390.png);--col:0;--row:0"></div>Ouisticram · 390</div>
+      <div class="starter"><div class="face" style="--sheet:url(../res/pokemon/0722/portrait-0722.png);--col:0;--row:0"></div>Brindibou · 722</div>
+    </div>
+  </div>
+  <p><code>PokemonFactory::createPokemon(registry, id, niveau)</code> fabrique <b>une entité pokémon</b> et <b>une entité par
+    attaque</b> (les PP sont propres à chaque pokémon). Le détail de ses composants est dans
+    <a href="pokemon.html">la doc « Un pokémon »</a>.</p>
+
+  <!-- ===================================================================== -->
+  <h2><span class="step-no">3</span>loadStage : le niveau</h2>
+  <p>Un stage est un dossier <code>res/stage/XX/</code> avec trois fichiers. Le fond et le terrain sont produits par
+    <b>MapMaker</b> (<code>res/tools/MapMaker</code>) ; <code>map.json</code> est écrit à la main.</p>
+
+  <div class="stage-files">
+    <div>
+      <span class="file-label">res/stage/01/map.json</span>
+<pre>{
+  <span class="s">"tileSize"</span>: 24,
+  <span class="s">"background"</span>: <span class="s">"background.png"</span>,
+  <span class="s">"terrain"</span>: <span class="s">"background.pmdmap"</span>,
+  <span class="s">"bonuses"</span>: [
+    { <span class="s">"x"</span>: 6, <span class="s">"y"</span>: 6, <span class="s">"type"</span>: <span class="s">"attack"</span> },
+    { <span class="s">"x"</span>: 5, <span class="s">"y"</span>: 9, <span class="s">"type"</span>: <span class="s">"spAttack"</span> },
+    { <span class="s">"x"</span>: 8, <span class="s">"y"</span>: 5, <span class="s">"type"</span>: <span class="s">"defense"</span> },
+    { <span class="s">"x"</span>: 1, <span class="s">"y"</span>: 9, <span class="s">"type"</span>: <span class="s">"heal"</span> }
+  ],
+  <span class="s">"playerSpawns"</span>: [ { <span class="s">"x"</span>: 3, <span class="s">"y"</span>: 12 }, { <span class="s">"x"</span>: 4, <span class="s">"y"</span>: 13 },
+                    { <span class="s">"x"</span>: 5, <span class="s">"y"</span>: 13 }, { <span class="s">"x"</span>: 6, <span class="s">"y"</span>: 12 } ],
+  <span class="s">"enemies"</span>: [
+    { <span class="s">"pokemonId"</span>: 504, <span class="s">"level"</span>: 3, <span class="s">"x"</span>: 2, <span class="s">"y"</span>: 2 },
+    { <span class="s">"pokemonId"</span>: 504, <span class="s">"level"</span>: 4, <span class="s">"x"</span>: 5, <span class="s">"y"</span>: 2 },
+    { <span class="s">"pokemonId"</span>: 504, <span class="s">"level"</span>: 5, <span class="s">"x"</span>: 7, <span class="s">"y"</span>: 3 }
+  ]
+}</pre>
+      <span class="file-label">res/stage/01/background.pmdmap (terrain, extrait)</span>
+<pre>size 10 15
+terrain
+##########      <span class="c"># mur   . sol   ~ eau</span>
+#........#
+#..~~....#
+#..~~..~.#
+...</pre>
+    </div>
+    <figure>
+      <img class="bg-preview" src="../res/stage/01/background.png" alt="Fond du stage 01">
+      <figcaption><code>background.png</code> : 240×360 px = 10×15 cases de 24 px. Affiché tel quel ; c'est le
+        <code>.pmdmap</code> qui dit où sont les murs et l'eau.</figcaption>
+    </figure>
+  </div>
+
+  <h3>Ce que fait loadStage, dans l'ordre</h3>
+  <ol>
+    <li><b>Terrain</b> : lit le <code>.pmdmap</code> (murs <code>#</code> et eau <code>~</code> = infranchissables).</li>
+    <li><b>Fond</b> : charge <code>background.png</code> et vérifie qu'il fait bien largeur×24 par hauteur×24 px.</li>
+    <li><b>Carte</b> : crée l'entité carte et <b>une entité par case</b> (150 pour le stage 01).</li>
+    <li><b>Bonus</b> : marque les cases de <code>bonuses</code> (attaque, attaque spé., défenses, soin).</li>
+    <li><b>Nos pokémon</b> : place le roster sur <code>playerSpawns</code>, dans l'ordre.</li>
+    <li><b>Ennemis</b> : crée chaque ennemi et le place.</li>
+    <li><b>Caméra</b> : crée l'entité caméra, centrée sur la carte. Phase joueur, tour 1.</li>
+  </ol>
+  <p>Si une donnée est fausse (spawn dans un mur, PNG de mauvaise taille, pokémon inconnu…), tout ce qui a été créé
+    est détruit et le jeu affiche l'erreur.</p>
+
+  <h3>Composants de la carte et des cases</h3>
+  <span class="file-label">include/pe/components/MapComponents.hpp</span>
+<pre><span class="k">struct</span> <span class="t">MapInfo</span> {                      <span class="c">// sur l'entité carte (une seule)</span>
+    <span class="k">int</span> width, height, tileSize;
+    std::filesystem::path backgroundPath;
+    std::vector&lt;entt::entity&gt; tiles;    <span class="c">// tiles[y * width + x] : accès direct à une case</span>
+};
+<span class="k">struct</span> <span class="t">TileInfo</span> {                     <span class="c">// sur chaque entité case</span>
+    sf::Vector2i pos;
+    TileModifier modifier;               <span class="c">// None, Attack, SpAttack, Defense, Heal, Wall, Water</span>
+};
+<span class="k">struct</span> <span class="t">TileRange</span> {                    <span class="c">// posé / retiré à la volée : case surlignée</span>
+    <span class="k">enum class</span> Kind { Move, Attack } kind;   <span class="c">// bleu ou rouge</span>
+};</pre>
+
+  <h3>Les entités au début du stage 01</h3>
+  <div class="grid-3">
+    <div class="card"><div class="count">1 + 150</div>la carte et ses cases</div>
+    <div class="card"><div class="count">4 + 14</div>nos pokémon et leurs attaques <span class="tag ally">Playable</span></div>
+    <div class="card"><div class="count">3 + 6</div>les Ratentif et leurs attaques <span class="tag enemy">StageEntity</span></div>
+  </div>
+  <p>Tout ce que le stage crée (carte, cases, ennemis et leurs attaques, caméra) porte le tag <code>StageEntity</code> :
+    c'est ce qui permet de tout détruire d'un coup à la fin, sans toucher au roster.</p>
+
+  <figure>
+    <img src="apercu_combat.png" alt="Le stage 01 en jeu">
+    <figcaption>Le stage 01 en jeu : panneau des alliés à gauche, carte au milieu, panneau des ennemis à droite.</figcaption>
+  </figure>
+
+  <!-- ===================================================================== -->
+  <h2><span class="step-no">4</span>stageLoop : la boucle du jeu</h2>
+  <p>SFML est une bibliothèque, pas un moteur : il n'y a pas de <code>Update()</code> appelé tout seul comme dans Unity.
+    On écrit la boucle nous-mêmes, découpée en trois temps, tant que la fenêtre est ouverte et le stage en cours.</p>
+  <div class="grid-3">
+    <div class="card">
+      <h3>handleEvents</h3>
+      Fermer la fenêtre, clics gauche / droit, molette (zoom), <code>F1</code> (grille de debug), <code>Échap</code>.
+    </div>
+    <div class="card">
+      <h3>update(dt)</h3>
+      <ol style="margin:0;padding-left:18px">
+        <li>caméra (défilement aux bords)</li>
+        <li>animations</li>
+        <li>phases (joueur → ennemi → joueur)</li>
+        <li>survol de la souris</li>
+      </ol>
+    </div>
+    <div class="card">
+      <h3>render</h3>
+      <ol style="margin:0;padding-left:18px">
+        <li>fond</li><li>cases bonus</li><li>cases bleues / rouges</li><li>curseur, sélection</li>
+        <li>pokémon</li><li>interface (par-dessus)</li>
+      </ol>
+    </div>
+  </div>
+  <p><code>dt</code> est le temps écoulé depuis l'image précédente (comme <code>Time.deltaTime</code>) : les animations et
+    la caméra avancent à la même vitesse quel que soit le nombre d'images par seconde.</p>
+
+  <!-- ===================================================================== -->
+  <h2><span class="step-no">5</span>unloadStage : la fin du stage</h2>
+  <ul>
+    <li>Détruit toutes les entités <code>StageEntity</code> (carte, cases, ennemis, caméra) et libère le fond.</li>
+    <li>Nos pokémon quittent la carte (<code>tile = null</code>) ; ceux qui étaient KO reviennent avec tous leurs PV.</li>
+    <li>Retire les tags de tour (<code>HasActed</code>, sélection, cible…). Le roster est prêt pour le stage suivant.</li>
+  </ul>
+
+  <h2>Où sont les fichiers</h2>
+  <table>
+    <tr><th>Dossier</th><th>Contenu</th></tr>
+    <tr><td><code>res/data/</code></td><td><code>pokemon.json</code>, <code>moves.json</code>, <code>new_game.json</code></td></tr>
+    <tr><td><code>res/pokemon/XXXX/</code></td><td>portrait (planche d'expressions) et <code>sprite/</code> (animations + <code>AnimData.xml</code>), XXXX = numéro de Pokédex</td></tr>
+    <tr><td><code>res/stage/XX/</code></td><td><code>map.json</code>, <code>background.png</code>, <code>background.pmdmap</code></td></tr>
+    <tr><td><code>res/font/</code></td><td>la police de l'interface</td></tr>
+    <tr><td><code>res/tools/MapMaker/</code></td><td>l'éditeur de fonds de carte</td></tr>
+    <tr><td><code>src/</code>, <code>include/pe/</code></td><td>le code ; les composants sont dans <code>include/pe/components/</code></td></tr>
+  </table>
+</main>
+</body>
+</html>
