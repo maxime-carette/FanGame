@@ -53,6 +53,7 @@ add_library(pe_core STATIC
     src/CombatStage.cpp
     src/CameraHelper.cpp
     src/Database.cpp
+    src/DialogueHelper.cpp
     src/FadeHelper.cpp
     src/Game.cpp
     src/InputLock.cpp

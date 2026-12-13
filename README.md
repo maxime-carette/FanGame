@@ -40,7 +40,7 @@ $env:GIT_CONFIG_COUNT="1"; $env:GIT_CONFIG_KEY_0="http.sslBackend"; $env:GIT_CON
 .\build\Debug\PokemonEmblem.exe
 ```
 
-Le jeu commence par une courte cinématique (stage `res/stage/00_intro`), qui se joue toute seule, puis enchaîne sur le combat du stage 01.
+Le jeu commence par une courte cinématique (stage `res/stage/00_intro`) avec des répliques de dialogue, puis enchaîne sur le combat du stage 01. Pendant un dialogue, **Entrée** ou un **clic** affiche tout le texte, puis passe à la réplique suivante. La fenêtre a une taille fixe (1280×720).
 
 - Clic gauche sur un de tes pokémon (ombre bleue) : il est sélectionné (panneau gauche). Bleu = déplacement, rouge = portée de l'attaque équipée.
 - Clic sur une attaque dans le panneau gauche : elle devient l'attaque équipée (utilisée aussi pour riposter).

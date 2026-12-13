@@ -7,6 +7,7 @@
 #include "pe/CombatStage.hpp"
 #include "pe/FadeHelper.hpp"
 #include "pe/Database.hpp"
+#include "pe/DialogueHelper.hpp"
 #include "pe/Interface.hpp"
 #include "pe/Game.hpp"
 #include "pe/MapLoader.hpp"
@@ -18,6 +19,7 @@
 #include "pe/RangeHelper.hpp"
 #include "pe/StageCommon.hpp"
 #include "pe/components/CinematicComponents.hpp"
+#include "pe/components/DialogueComponents.hpp"
 #include "pe/components/ActionComponents.hpp"
 #include "pe/components/CombatComponents.hpp"
 #include "pe/components/MapComponents.hpp"
@@ -888,6 +890,7 @@ static void cinematicFrame(entt::registry& r, float dt)
     pe::MovementHelper::update(r, dt);
     pe::AnimationHelper::update(r, dt);
     pe::FadeHelper::update(r, dt);
+    pe::DialogueHelper::update(r, dt);
     pe::CinematicStage::update(r, dt);
 }
 
@@ -938,14 +941,21 @@ static void testStages(const fs::path& tmp)
         CHECK(!r.all_of<pe::Walking>(evoli));                         // bloque par le fondu
         bool bothWalking = false;
         float time = 0.f;
+        int said = 0;
         while (state.running && time < 20.f) {
             cinematicFrame(r, 1.f / 60.f);
             time += 1.f / 60.f;
             bothWalking = bothWalking || (r.all_of<pe::Walking>(evoli) && r.all_of<pe::Walking>(ouisti));
+            // Le joueur appuie sur Entree des que la replique est entierement affichee.
+            if (pe::DialogueHelper::isOpen(r) && pe::DialogueHelper::isFullyRevealed(r)) {
+                pe::DialogueHelper::confirm(r);
+                ++said;
+            }
         }
         CHECK(!state.running);                                        // script termine -> fin du stage
         CHECK(bothWalking);                                           // "wait": false : marches en parallele
-        CHECK(time > 3.f && time < 6.f);
+        CHECK(said == 5);                                             // les 5 repliques du script
+        CHECK(time > 3.f && time < 15.f);
         CHECK(r.get<pe::PokemonInfo>(evoli).tile == tileAt(r, 4, 9));
         CHECK(r.get<pe::PokemonInfo>(ouisti).tile == tileAt(r, 5, 9));
         CHECK(r.get<pe::Animator>(ouisti).facing == pe::Direction::Up);
@@ -1071,6 +1081,94 @@ static void testStages(const fs::path& tmp)
     }
 }
 
+static void testDialogues(const fs::path& tmp)
+{
+    std::cout << "Dialogues\n";
+    namespace dh = pe::DialogueHelper;
+    entt::registry r;
+    std::vector<entt::entity> roster;
+    startStage(r, roster);
+    const auto evoli = roster[0], gobou = roster[1];
+
+    // Ouvrir : une entite, un verrou, l'expression du speaker change
+    dh::open(r, evoli, "Bonjour", pe::Expression::Happy);
+    CHECK(dh::isOpen(r) && r.view<pe::DialogueLine>().size() == 1);
+    CHECK(pe::InputLock::isLocked(r) && !pe::ActionStateHelper::inputEnabled(r));
+    CHECK(r.get<pe::PokemonPortrait>(evoli).current == pe::Expression::Happy);
+
+    // Defilement : 40 lettres / s ; les lettres accentuees comptent pour une
+    dh::open(r, evoli, "Évoli éé : déjà là, au-delà des fleurs !");     // remplace la precedente
+    CHECK(r.view<pe::DialogueLine>().size() == 1);
+    const auto& line = r.get<pe::DialogueLine>(dh::current(r));
+    CHECK(line.text.getSize() == 40);                                   // 40 caracteres, pas 48 octets
+    dh::update(r, 0.25f);
+    CHECK(static_cast<int>(r.get<pe::DialogueLine>(dh::current(r)).revealed) == 10);
+    CHECK(!dh::isFullyRevealed(r));
+
+    // Confirmer : d'abord tout afficher, puis fermer
+    dh::confirm(r);
+    CHECK(dh::isOpen(r) && dh::isFullyRevealed(r));
+    dh::confirm(r);
+    CHECK(!dh::isOpen(r) && !pe::InputLock::isLocked(r));
+
+    // En combat : pendant une replique, rien ne se passe en dessous
+    dh::open(r, entt::null, "Le narrateur parle.");
+    clickCell(r, 4, 13);                                                // Gobou n'est pas selectionne
+    CHECK(pe::ActionStateHelper::selected(r) == entt::null);
+    for (auto p : roster) {
+        r.emplace_or_replace<pe::HasActed>(p);
+    }
+    pe::PhaseHelper::update(r);
+    CHECK(r.ctx().get<pe::StageState>().phase == pe::Phase::Player);    // la phase attend
+    r.clear<pe::HasActed>();
+    dh::confirm(r);
+    dh::confirm(r);
+    clickCell(r, 4, 13);
+    CHECK(pe::ActionStateHelper::selected(r) == gobou);
+
+    // Fin du stage avec une replique ouverte : plus d'entite, plus de verrou
+    dh::open(r, gobou, "Au revoir");
+    pe::unloadStage(r);
+    CHECK(r.view<pe::DialogueLine>().empty() && !pe::InputLock::isLocked(r));
+
+    // Script : "say" bloque la file jusqu'a la confirmation
+    auto base = pe::StageCommon::readJson("res/stage/00_intro/map.json");
+    base["background"] = fs::absolute("res/stage/01/background.png").generic_string();
+    base["terrain"] = fs::absolute("res/stage/01/background.pmdmap").generic_string();
+    auto sayJson = base;
+    sayJson["script"] = nlohmann::json::array({
+        {{"do", "say"}, {"actor", "evoli"}, {"expression", "angry"}, {"text", "Hé !"}},
+        {{"do", "say"}, {"text", "Narrateur."}},
+        {{"do", "face"}, {"actor", "evoli"}, {"direction", "left"}}});
+    std::ofstream(tmp / "say.json") << sayJson.dump();
+    pe::loadStage(r, roster, tmp / "say.json");
+    cinematicFrame(r, 1.f);
+    CHECK(dh::isOpen(r) && r.get<pe::DialogueLine>(dh::current(r)).speaker == evoli);
+    CHECK(r.get<pe::PokemonPortrait>(evoli).current == pe::Expression::Angry);
+    cinematicFrame(r, 5.f);
+    CHECK(dh::isOpen(r) && r.ctx().get<pe::StageState>().running); // la file attend toujours
+    dh::confirm(r);
+    cinematicFrame(r, 1.f / 60.f);
+    CHECK(dh::isOpen(r) && r.get<pe::DialogueLine>(dh::current(r)).speaker == entt::null); // narrateur
+    cinematicFrame(r, 1.f);
+    dh::confirm(r);
+    cinematicFrame(r, 1.f / 60.f);
+    CHECK(!dh::isOpen(r) && !r.ctx().get<pe::StageState>().running);
+    CHECK(r.get<pe::Animator>(evoli).facing == pe::Direction::Left);
+    pe::unloadStage(r);
+
+    // Erreurs de chargement : acteur ou expression inconnus
+    auto badActor = base;
+    badActor["script"] = nlohmann::json::array({{{"do", "say"}, {"actor", "personne"}, {"text", "?"}}});
+    std::ofstream(tmp / "say_actor.json") << badActor.dump();
+    CHECK(throws([&] { pe::loadStage(r, roster, tmp / "say_actor.json"); }));
+    auto badExpression = base;
+    badExpression["script"] =
+        nlohmann::json::array({{{"do", "say"}, {"actor", "evoli"}, {"expression", "furieux"}, {"text", "?"}}});
+    std::ofstream(tmp / "say_expr.json") << badExpression.dump();
+    CHECK(throws([&] { pe::loadStage(r, roster, tmp / "say_expr.json"); }));
+}
+
 int main()
 {
     std::cout << std::unitbuf;
@@ -1091,6 +1189,7 @@ int main()
         testAnimations();
         testMovement();
         testStages(tmp);
+        testDialogues(tmp);
     } catch (const std::exception& e) {
         std::cerr << "Exception inattendue : " << e.what() << '\n';
         ++g_failures;

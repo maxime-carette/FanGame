@@ -1,6 +1,7 @@
 #include "pe/CinematicStage.hpp"
 
 #include "pe/AnimationHelper.hpp"
+#include "pe/DialogueHelper.hpp"
 #include "pe/FadeHelper.hpp"
 #include "pe/MovementHelper.hpp"
 #include "pe/PokemonFactory.hpp"
@@ -104,9 +105,28 @@ ScriptCommand parseCommand(entt::registry& registry, const ActorMap& actors, con
     } else if (op == "fadeIn" || op == "fadeOut") {
         command.op = op == "fadeIn" ? ScriptOp::FadeIn : ScriptOp::FadeOut;
         command.seconds = j.at("seconds").get<float>();
+    } else if (op == "say") {
+        command.op = ScriptOp::Say;
+        command.wait = true; // une replique bloque toujours le script jusqu'a Entree / clic
+        if (j.contains("actor")) {
+            command.actor = actorOf(actors, j); // sans "actor" : narrateur
+        }
+        command.text = j.at("text").get<std::string>();
+        if (command.text.empty()) {
+            throw std::runtime_error("say : texte vide");
+        }
+        if (j.contains("expression")) {
+            const auto name = j.at("expression").get<std::string>();
+            const auto expression = PortraitHelper::fromString(name);
+            if (!expression) {
+                throw std::runtime_error("expression inconnue '" + name + "'");
+            }
+            command.expression = *expression;
+            command.hasExpression = true;
+        }
     } else {
         throw std::runtime_error("commande de script inconnue '" + op +
-                                 "' (wait, waitAll, walk, face, anim, expression, show, hide, fadeIn, fadeOut)");
+                                 "' (wait, waitAll, walk, face, anim, expression, show, hide, fadeIn, fadeOut, say)");
     }
     return command;
 }
@@ -151,6 +171,10 @@ bool start(entt::registry& registry, const ScriptCommand& command)
     case ScriptOp::FadeOut:
         FadeHelper::start(registry, 0.f, 1.f, command.seconds);
         return FadeHelper::isFading(registry);
+    case ScriptOp::Say:
+        DialogueHelper::open(registry, command.actor, command.text,
+                             command.hasExpression ? std::optional<Expression>(command.expression) : std::nullopt);
+        return true;
     }
     return false;
 }
@@ -171,6 +195,8 @@ bool isDone(entt::registry& registry, const RunningCommand& running)
     case ScriptOp::FadeIn:
     case ScriptOp::FadeOut:
         return !FadeHelper::isFading(registry);
+    case ScriptOp::Say:
+        return !DialogueHelper::isOpen(registry); // fermee par Entree / clic (DialogueHelper::confirm)
     default:
         return true;
     }

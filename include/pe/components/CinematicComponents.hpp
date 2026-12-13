@@ -21,7 +21,7 @@ struct ScriptActor {
 struct Hidden {};
 
 // Une commande du script, lue dans map.json.
-enum class ScriptOp { Wait, WaitAll, Walk, Face, Anim, Expression, Show, Hide, FadeIn, FadeOut };
+enum class ScriptOp { Wait, WaitAll, Walk, Face, Anim, Expression, Show, Hide, FadeIn, FadeOut, Say };
 
 struct ScriptCommand {
     ScriptOp op = ScriptOp::Wait;
@@ -31,6 +31,8 @@ struct ScriptCommand {
     AnimId anim = AnimId::Idle;             // anim
     Expression expression = Expression::Normal;
     Direction direction = Direction::Down;  // face
+    std::string text;                       // say : la replique (UTF-8)
+    bool hasExpression = false;             // say : changer l'expression du speaker ?
     bool wait = true;                       // le script attend la fin de cette commande
 };
 

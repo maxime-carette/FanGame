@@ -231,7 +231,8 @@
       (elle marche et un dialogue est ouvert…), et la fin de l'une ne libère pas le verrou de l'autre.</li>
     <li>Qui l'utilise aujourd'hui : la <b>marche</b>, et toute animation jouée avec <code>AnimWait::Yes</code>
       (la chute au KO). Le petit saut (Hop) de la sélection est joué avec <code>AnimWait::No</code> : il ne bloque pas.</li>
-    <li>Demain : une réplique de dialogue, l'animation d'une attaque… sans toucher à la règle.</li>
+    <li><b>Une réplique de dialogue</b> (<code>DialogueHelper::open</code>) prend aussi un verrou : tant qu'elle est ouverte, rien ne bouge en dessous (clics, phases, fin du combat). Entrée ou un clic la ferme, et le clic ne sélectionne rien.</li>
+    <li>Demain : l'animation d'une attaque… sans toucher à la règle.</li>
   </ul>
 
   <!-- ===================================================================== -->

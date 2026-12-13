@@ -7,6 +7,7 @@
 #include "pe/CinematicStage.hpp"
 #include "pe/CombatStage.hpp"
 #include "pe/Database.hpp"
+#include "pe/DialogueHelper.hpp"
 #include "pe/FadeHelper.hpp"
 #include "pe/Interface.hpp"
 #include "pe/MapLoader.hpp"
@@ -98,6 +99,19 @@ void handleEvents(entt::registry& registry, sf::RenderWindow& window)
             state.debugOverlay = !state.debugOverlay;
             continue;
         }
+        // Commun : une replique ouverte prend Entree et le clic gauche pour elle seule
+        // (fermer une replique ne doit pas selectionner le pokemon qui est dessous).
+        if (DialogueHelper::isOpen(registry)) {
+            const auto* key = event->getIf<sf::Event::KeyPressed>();
+            const auto* click = event->getIf<sf::Event::MouseButtonPressed>();
+            const bool enter =
+                key && (key->code == sf::Keyboard::Key::Enter || key->scancode == sf::Keyboard::Scancode::NumpadEnter);
+            const bool leftClick = click && click->button == sf::Mouse::Button::Left;
+            if (enter || leftClick) {
+                DialogueHelper::confirm(registry);
+                continue;
+            }
+        }
         // Propre au type : seul le combat reagit au joueur (la cinematique n'a aucune entree pour le moment).
         if (currentType(registry) == StageType::Combat) {
             CombatStage::handleEvent(registry, window, *event);
@@ -111,6 +125,7 @@ void update(entt::registry& registry, sf::RenderWindow& window, float dt)
     MovementHelper::update(registry, dt);  // marches (Walking) ; a l'arrivee : WalkFinished
     AnimationHelper::update(registry, dt); // images des Animator, fin des chutes
     FadeHelper::update(registry, dt);      // fondu de l'ecran
+    DialogueHelper::update(registry, dt);  // texte qui defile
 
     switch (currentType(registry)) {
     case StageType::Combat:
@@ -139,7 +154,8 @@ void drawWorld(entt::registry& registry, sf::RenderTarget& target)
     if (combat) {
         CombatStage::renderOverPokemons(registry, target); // panneaux ; en cinematique, rien
     }
-    FadeHelper::draw(registry, target);
+    Renderer::drawDialogue(registry, target); // la replique ouverte (commun aux deux types)
+    FadeHelper::draw(registry, target);       // un fondu recouvre aussi la boite de dialogue
 }
 
 void render(entt::registry& registry, sf::RenderWindow& window)
@@ -188,7 +204,8 @@ void initData(entt::registry& registry)
 
 void initLibraries(entt::registry& registry, sf::RenderWindow& window)
 {
-    window.create(sf::VideoMode({1280u, 720u}), "PokemonEmblem");
+    // Taille fixe : pas de bord redimensionnable ni de bouton agrandir.
+    window.create(sf::VideoMode({1280u, 720u}), "PokemonEmblem", sf::Style::Titlebar | sf::Style::Close);
     window.setFramerateLimit(60);
     initData(registry);
 }

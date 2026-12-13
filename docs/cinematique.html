@@ -102,7 +102,36 @@
     <tr><td>expression</td><td>actor, name</td><td>change le portrait (<code>determined</code>, <code>happy</code>, <code>angry</code>…)</td><td>tout de suite</td></tr>
     <tr><td>show / hide</td><td>actor</td><td>retire / pose <code>Hidden</code></td><td>tout de suite</td></tr>
     <tr><td>fadeIn / fadeOut</td><td>seconds</td><td>fondu depuis / vers le noir (<code>ScreenFade</code>)</td><td>le fondu est fini</td></tr>
+    <tr><td>say</td><td>text, actor?, expression?</td><td>ouvre une réplique (<code>DialogueHelper::open</code>) ; sans <code>actor</code> : narrateur</td><td>le joueur a fermé la réplique (Entrée ou clic) — <b>toujours bloquante</b></td></tr>
   </table>
+
+  <!-- ===================================================================== -->
+  <h3>Les répliques (<code>say</code>)</h3>
+<pre>{ <span class="s">"do"</span>: <span class="s">"say"</span>, <span class="s">"actor"</span>: <span class="s">"ouisti"</span>, <span class="s">"expression"</span>: <span class="s">"happy"</span>, <span class="s">"text"</span>: <span class="s">"On y est presque !"</span> }
+{ <span class="s">"do"</span>: <span class="s">"say"</span>, <span class="s">"text"</span>: <span class="s">"Les Ratentif passent à l'attaque !"</span> }   <span class="c">// narrateur</span></pre>
+  <div class="grid-2">
+    <div>
+      <ul>
+        <li>Une boîte en bas, entre les deux panneaux : portrait (avec l'<code>expression</code> donnée, ou la tête
+          courante), nom du pokémon (bleu allié, rouge ennemi), et le texte qui <b>défile</b> à 40 lettres / s
+          (<code>DialogueRules.hpp</code>), coupé automatiquement à la largeur de la boîte.</li>
+        <li><b>Entrée</b> ou <b>clic</b> : si le texte défile encore, il s'affiche en entier ; sinon la réplique se
+          ferme. Un ▼ clignote quand tout est affiché.</li>
+        <li>Une réplique <b>bloque toujours</b> le script (<code>"wait": false</code> est ignoré) : la scène attend que le
+          joueur ait lu.</li>
+      </ul>
+    </div>
+    <figure>
+      <img src="apercu_dialogue.png" alt="Une réplique du chef">
+      <figcaption>La réplique du chef, entièrement affichée (▼ en bas à droite).</figcaption>
+    </figure>
+  </div>
+  <p><b>Commun aux deux types de stage.</b> Une réplique ouverte est une <b>entité</b> <code>DialogueLine</code> (qui
+    parle, le texte, combien de lettres sont affichées) qui prend un verrou <code>InputLock</code>. Fermer la réplique
+    détruit l'entité, donc le verrou. Tout ce qui attend déjà les verrous l'attend aussi : en combat, les clics, les
+    phases et les conditions de fin. Un combat pourra donc ouvrir une réplique avec le même
+    <code>DialogueHelper::open</code>. Entrée et le clic sont pris dans la partie commune de la boucle : tant qu'une
+    réplique est ouverte, ils ne servent qu'à elle (un clic pour fermer ne sélectionne pas le pokémon en dessous).</p>
 
   <h3>L'option <code>"wait"</code></h3>
   <ul>
@@ -173,8 +202,8 @@
 
   <h2>Et ensuite</h2>
   <ul>
-    <li><b>Dialogues</b> : une commande <code>say</code> (boîte de texte, portrait avec l'expression, clic pour
-      continuer) s'ajoutera à la même file — et on pourra s'en servir aussi pendant un combat.</li>
+    <li><b>Dialogues en combat</b> : déclenchés à des moments précis (début de tour, KO, combat entre deux pokémon)
+      avec le même <code>DialogueHelper::open</code>.</li>
     <li><b>Passer la cinématique</b>, déplacer la <b>caméra</b>, d'autres animations : chaque nouvelle commande ajoute
       un cas à <code>start</code> et à <code>isDone</code>, rien d'autre ne change.</li>
   </ul>

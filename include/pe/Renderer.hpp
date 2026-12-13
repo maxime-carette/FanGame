@@ -22,6 +22,9 @@ void renderInterface(entt::registry& registry, sf::RenderTarget& target);
 // Ecran de fin de combat par-dessus le stage : titre Victoire / Defaite et bouton. Dans Interface.cpp.
 void drawStageResult(entt::registry& registry, sf::RenderTarget& target, Outcome outcome, bool hover);
 
+// La replique ouverte (portrait, nom, texte qui defile), en bas entre les panneaux. Dans Interface.cpp.
+void drawDialogue(entt::registry& registry, sf::RenderTarget& target);
+
 void drawDebugOverlay(entt::registry& registry, sf::RenderTarget& target); // F1
 
 } // namespace pe::Renderer

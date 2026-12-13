@@ -931,3 +931,16 @@ while (window.isOpen()) {
    - tous les tests existants passent toujours.
 2. Rendu hors écran : la cinématique à mi-fondu (panneaux vides), l'écran de résultat.
 3. En jeu : la cinématique se joue seule, puis le combat ; gagner → écran Victoire → Continuer ; perdre → écran Défaite → Recommencer relance le combat dans l'état du début.
+
+---
+
+# Étape 7 — Les dialogues (fait)
+
+- Une réplique = une entité `DialogueLine { speaker, text (sf::String, UTF-32), revealed }` + `StageEntity` + un verrou `InputLock`. Fermer = détruire l'entité.
+- `DialogueHelper` (fonctions libres) : `open(speaker, utf8Text, expression?)`, `isOpen`, `current`, `isFullyRevealed`, `update(dt)` (40 lettres / s, `DialogueRules::kCharsPerSecond`), `confirm` (1er appui : tout afficher ; 2e : fermer), `close`.
+- Boucle commune (`Game.cpp`) : Entrée (y compris pavé numérique) ou clic gauche → `confirm` seulement si une réplique est ouverte, et l'événement est consommé ; `DialogueHelper::update` ; `Renderer::drawDialogue` après les panneaux, avant le fondu.
+- Boîte (`Interface.cpp`) : en bas entre les deux panneaux, 150 px ; portrait ×2, nom (bleu allié / rouge ennemi), texte coupé mot par mot, ▼ clignotant quand tout est affiché. Narrateur : sans portrait ni nom.
+- Script : `{"do":"say","actor"?,"expression"?,"text"}` → `ScriptOp::Say`, toujours bloquant. Répliques ajoutées à `00_intro`.
+- Fenêtre non redimensionnable : `sf::Style::Titlebar | sf::Style::Close`.
+- Tests : ouverture / verrou / expression, défilement accentué, confirm en deux temps, clic de combat ignoré et phase figée, unload, `say` dans la file, erreurs de chargement.
+- Règle : aucune commande git qui modifie le dépôt.

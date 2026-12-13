@@ -286,19 +286,19 @@ terrain
   <div class="grid-3">
     <div class="card">
       <h3>handleEvents</h3>
-      Commun : fermer la fenêtre, <code>F1</code> (grille de debug).<br>
+      Commun : fermer la fenêtre, <code>F1</code> (grille de debug), <b>Entrée ou clic</b> quand une réplique est ouverte (<code>DialogueHelper::confirm</code> ; l'événement ne va pas plus loin).<br>
       Combat : clics gauche / droit, molette (zoom), <code>Échap</code>.<br>
       Cinématique : rien.
     </div>
     <div class="card">
       <h3>update(dt)</h3>
-      Commun : marches (<code>Walking</code>), animations, fondu.<br>
+      Commun : marches (<code>Walking</code>), animations, fondu, texte qui défile (<code>DialogueHelper::update</code>).<br>
       Combat : caméra, arrivées de marche, phases, souris, flèche, conditions de fin.<br>
       Cinématique : la file du script.
     </div>
     <div class="card">
       <h3>render</h3>
-      Commun : fond, pokémon, fondu.<br>
+      Commun : fond, pokémon, boîte de dialogue (<code>drawDialogue</code>), fondu.<br>
       Combat : bonus, cases bleues / rouges, flèche, curseur (sous les pokémon) ; panneaux (par-dessus).
     </div>
   </div>

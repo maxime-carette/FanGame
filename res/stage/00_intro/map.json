@@ -15,12 +15,16 @@
     { "do": "waitAll" },
     { "do": "face", "actor": "evoli", "direction": "up" },
     { "do": "face", "actor": "ouisti", "direction": "up" },
+    { "do": "say", "actor": "ouisti", "expression": "happy", "text": "On y est presque ! La sortie de la prairie est juste derrière ces fleurs." },
+    { "do": "say", "actor": "evoli", "expression": "worried", "text": "Attends... J'ai l'impression que quelqu'un nous observe." },
     { "do": "wait", "seconds": 0.4 },
     { "do": "show", "actor": "chef" },
     { "do": "anim", "actor": "chef", "name": "hop" },
+    { "do": "say", "actor": "chef", "text": "Halte ! Personne ne traverse ma prairie sans affronter la bande des Ratentif !" },
     { "do": "expression", "actor": "ouisti", "name": "determined" },
     { "do": "anim", "actor": "ouisti", "name": "hop", "wait": false },
-    { "do": "wait", "seconds": 0.8 },
+    { "do": "say", "actor": "ouisti", "text": "Alors on va se battre ! Allons-y, Évoli !" },
+    { "do": "say", "text": "Les Ratentif passent à l'attaque !" },
     { "do": "fadeOut", "seconds": 1.0 }
   ]
 }
