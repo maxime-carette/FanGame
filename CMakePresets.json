@@ -1,0 +1,26 @@
+{
+  "version": 6,
+  "configurePresets": [
+    {
+      "name": "msvc",
+      "displayName": "Visual Studio (MSBuild)",
+      "description": "Generateur Visual Studio (MSBuild, x64 par defaut) dans build/. Partage par Visual Studio et la ligne de commande. MSBuild suit correctement les en-tetes (Ninja ne les voyait pas avec le compilateur en francais).",
+      "generator": "Visual Studio 18 2026",
+      "binaryDir": "${sourceDir}/build"
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "debug",
+      "displayName": "Debug",
+      "configurePreset": "msvc",
+      "configuration": "Debug"
+    },
+    {
+      "name": "release",
+      "displayName": "Release",
+      "configurePreset": "msvc",
+      "configuration": "Release"
+    }
+  ]
+}

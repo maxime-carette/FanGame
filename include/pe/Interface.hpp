@@ -20,6 +20,9 @@ sf::FloatRect moveSlotRect(sf::Vector2u windowSize, int index);
 // Rectangle du bouton Attaquer dans le panneau droit.
 sf::FloatRect attackButtonRect(sf::Vector2u windowSize);
 
+// Bouton de l ecran de fin de combat (Continuer / Recommencer), centre.
+sf::FloatRect resultButtonRect(sf::Vector2u windowSize);
+
 // Que trouve-t-on sous ce pixel ? (attaques : seulement celles de l'allie selectionne ;
 // bouton : seulement s'il y a une cible attaquable)
 Hit hitTest(entt::registry& registry, sf::Vector2u windowSize, sf::Vector2i pixel);

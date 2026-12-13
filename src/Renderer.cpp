@@ -4,6 +4,7 @@
 #include "pe/MovementHelper.hpp"
 #include "pe/Resources.hpp"
 #include "pe/components/ActionComponents.hpp"
+#include "pe/components/CinematicComponents.hpp"
 #include "pe/components/MapComponents.hpp"
 #include "pe/components/MovementComponents.hpp"
 #include "pe/components/PokemonComponents.hpp"
@@ -226,7 +227,7 @@ void drawPokemons(entt::registry& registry, sf::RenderTarget& target)
 {
     struct Item { entt::entity entity; sf::Vector2f pos; };
     std::vector<Item> items;
-    for (auto [entity, info] : registry.view<PokemonInfo>().each()) {
+    for (auto [entity, info] : registry.view<PokemonInfo>(entt::exclude<Hidden>).each()) { // Hidden : cache par un script
         const entt::entity tile = drawTile(registry, entity);
         if (tile == entt::null) {
             continue;

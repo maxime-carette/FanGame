@@ -169,7 +169,6 @@ AttackResult resolve(entt::registry& registry, entt::entity attacker, entt::enti
     if (result.attackerKo) {
         knockOut(registry, attacker);
     }
-    checkOutcome(registry);
     return result;
 }
 
@@ -186,11 +185,10 @@ void knockOut(entt::registry& registry, entt::entity pokemon)
     }
 
     // Affichage : s'il a une animation de chute, on la joue jusqu'au bout avant de le retirer,
-    // et le joueur attend (BlocksInput). AnimationHelper::update termine la chute.
+    // et le joueur attend (AnimWait::Yes). AnimationHelper::update termine la chute.
     if (tile != entt::null && AnimationHelper::has(registry, pokemon, AnimId::Faint)) {
         registry.emplace_or_replace<Fainting>(pokemon, tile);
-        registry.emplace_or_replace<BlocksInput>(pokemon);
-        AnimationHelper::play(registry, pokemon, AnimId::Faint);
+        AnimationHelper::play(registry, pokemon, AnimId::Faint, AnimWait::Yes); // bloque jusqu a la fin
         return;
     }
     if (registry.all_of<Playable>(pokemon)) {
@@ -201,28 +199,6 @@ void knockOut(entt::registry& registry, entt::entity pokemon)
     std::vector<entt::entity> moves(pool.moves.begin(), pool.moves.begin() + pool.count);
     registry.destroy(moves.begin(), moves.end());
     registry.destroy(pokemon);
-}
-
-void checkOutcome(entt::registry& registry)
-{
-    bool anyEnemy = false;
-    bool anyAlly = false;
-    for (auto [entity, info] : registry.view<PokemonInfo>().each()) {
-        if (info.tile == entt::null) {
-            continue;
-        }
-        if (registry.all_of<Playable>(entity)) {
-            anyAlly = true;
-        } else {
-            anyEnemy = true;
-        }
-    }
-    auto& state = registry.ctx().get<StageState>();
-    if (!anyEnemy) {
-        state.outcome = Outcome::Victory;
-    } else if (!anyAlly) {
-        state.outcome = Outcome::Defeat;
-    }
 }
 
 } // namespace pe::AttackHelper

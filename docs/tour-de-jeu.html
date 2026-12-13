@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Un tour de jeu</title>
+<title>Un tour de combat</title>
 <link rel="stylesheet" href="doc.css">
 <style>
   .layers td:first-child { font-weight: 600; white-space: nowrap; }
@@ -35,13 +35,17 @@
   <span class="brand">PokémonEmblem</span>
   <a href="architecture.html">1. Démarrage d'une partie</a>
   <a href="pokemon.html">2. Un pokémon</a>
-  <a class="current" href="tour-de-jeu.html">3. Un tour de jeu</a>
+  <a class="current" href="tour-de-jeu.html">3. Un tour de combat</a>
+  <a href="cinematique.html">4. Les cinématiques</a>
 </nav>
 
 <main class="page">
-  <h1>Un tour de jeu</h1>
-  <p class="lead">Ce qui se passe entre un clic et la fin du tour : la machine à états de chaque pokémon, les cases
-    bleues et rouges, la prévision, le calcul des dégâts, la riposte, le KO, puis le passage à la phase suivante.</p>
+  <h1>Un tour de combat</h1>
+  <p class="lead">Ce qui se passe dans un <b>stage de combat</b> (<code>"type": "combat"</code>), entre un clic et la fin
+    du tour : la machine à états de chaque pokémon, les cases bleues et rouges, la prévision, le calcul des dégâts, la
+    riposte, le KO, le passage à la phase suivante, puis les conditions de victoire et de défaite. Tout ce qui suit est
+    dans <code>src/CombatStage.cpp</code> et les helpers qu'il appelle ; les stages cinématiques n'en utilisent rien
+    (voir <a href="cinematique.html">4. Les cinématiques</a>).</p>
 
   <h2>Trois couches qui ne se mélangent pas</h2>
   <table class="layers">
@@ -150,16 +154,19 @@
 
   <h3>La marche : une action qui dure plusieurs images</h3>
   <ul class="timeline">
-    <li class="lock"><b>clic sur une case bleue → moveTo</b> : vérifie, calcule le chemin, pose <code>Walking</code> +
-      <code>BlocksInput</code>. <b>Ni la case ni l'état ne changent.</b></li>
-    <li><b>images suivantes</b> : la boucle tourne normalement. <code>MovementHelper::update(dt)</code> avance le pokémon
-      (10 cases/s, <code>MovementRules.hpp</code>), le tourne vers la case suivante et joue Walk. Les clics sont ignorés.</li>
-    <li><b>dernière case → finishMove</b> : c'est seulement maintenant que <code>PokemonInfo::tile</code> change et que
-      la machine passe Idle → <b>Moved</b> ; portées rouges, blocage levé, retour à Idle.</li>
+    <li class="lock"><b>clic sur une case bleue → moveTo</b> : vérifie, calcule le chemin, pose <code>Walking</code> et
+      prend un verrou (<code>InputLock::acquire</code>). <b>Ni la case ni l'état ne changent.</b></li>
+    <li><b>images suivantes</b> : la boucle tourne normalement. <code>MovementHelper::update(dt)</code> (partie commune
+      de la boucle) avance le pokémon (10 cases/s, <code>MovementRules.hpp</code>), le tourne vers la case suivante et
+      joue Walk. Les clics sont ignorés.</li>
+    <li><b>dernière case → finishWalk</b> (commun) : <code>PokemonInfo::tile</code> change, retour à Idle, verrou libéré,
+      et pose de l'événement <code>WalkFinished { from }</code>.</li>
+    <li><b>CombatStage::consumeArrivals</b> (combat) : consomme <code>WalkFinished</code> et appelle
+      <code>finishMove</code> : la machine passe Idle → <b>Moved</b>, <code>originTile = from</code>, portées rouges.</li>
   </ul>
-  <p>Pas de thread ni de fonction de rappel stockée : le système qui fait avancer <code>Walking</code> appelle
-    <code>finishMove</code> quand il voit la marche finie — le même modèle que la chute au KO. Clic droit après
-    l'arrivée : retour instantané à la case de départ.</p>
+  <p>Pas de thread ni de fonction de rappel stockée : ce sont des composants qui durent plusieurs images. La marche est
+    <b>commune</b> aux deux types de stage ; seul le passage à Moved est propre au combat (une cinématique retire
+    simplement les <code>WalkFinished</code>). Clic droit après l'arrivée : retour instantané à la case de départ.</p>
 
   <!-- ===================================================================== -->
   <h2><span class="step-no">4</span>Viser : deux clics et une prévision</h2>
@@ -208,20 +215,24 @@
     <li><b>PP</b> : une attaque tombée à 0 PP est remplacée automatiquement par la suivante qui en a.</li>
     <li><b>LastCombat</b> : le résultat est gardé pour la ligne « Dernier combat » de l'interface.</li>
     <li class="lock"><b>knockOut</b> : un pokémon à 0 PV quitte la carte tout de suite pour les règles. S'il a une
-      animation Faint, il reçoit <code>Fainting</code> + <code>BlocksInput</code> et tombe ; à la fin de l'animation,
-      l'ennemi est détruit (l'allié reste dans le roster, tag <code>Fainted</code>).</li>
-    <li><b>checkOutcome</b> : plus d'ennemi sur la carte → Victoire ; plus d'allié → Défaite. Calculé dès le coup,
-      même si une chute est encore en train de se jouer.</li>
+      animation Faint, il reçoit <code>Fainting</code> et tombe, joué avec <code>AnimWait::Yes</code> (verrou) ; à la
+      fin de l'animation, l'ennemi est détruit (l'allié reste dans le roster, tag <code>Fainted</code>).</li>
     <li><b>endTurn</b> : l'attaquant passe à End (grisé), sauf s'il est tombé sur la riposte.</li>
   </ul>
+  <p>La fin du stage n'est <b>pas</b> décidée ici : c'est le rôle des conditions de victoire et de défaite (étape 9).</p>
 
   <!-- ===================================================================== -->
   <h2><span class="step-no">7</span>La règle globale de blocage</h2>
-  <div class="note">Tant qu'<b>une</b> entité porte le tag <code>BlocksInput</code>, le joueur ne peut rien faire, et les
-    phases attendent. Celui qui a besoin de faire attendre pose le tag, puis le retire quand il a fini.</div>
-  <p>Aujourd'hui, seule la chute au KO l'utilise. Demain : une réplique de dialogue, l'animation d'une attaque, un
-    déplacement case par case… sans toucher à la règle (<code>InputLock::isLocked</code>). Le petit saut (Hop) de la
-    sélection, lui, ne bloque pas.</p>
+  <div class="note">Tant qu'<b>une</b> entité porte un <code>BlocksInput</code>, le joueur ne peut rien faire, les
+    phases attendent et les conditions de fin aussi. Celui qui a besoin de faire attendre prend un verrou
+    (<code>InputLock::acquire</code>), puis le rend quand il a fini (<code>InputLock::release</code>).</div>
+  <ul>
+    <li><code>BlocksInput</code> est un <b>compteur</b> : une même entité peut bloquer pour plusieurs raisons à la fois
+      (elle marche et un dialogue est ouvert…), et la fin de l'une ne libère pas le verrou de l'autre.</li>
+    <li>Qui l'utilise aujourd'hui : la <b>marche</b>, et toute animation jouée avec <code>AnimWait::Yes</code>
+      (la chute au KO). Le petit saut (Hop) de la sélection est joué avec <code>AnimWait::No</code> : il ne bloque pas.</li>
+    <li>Demain : une réplique de dialogue, l'animation d'une attaque… sans toucher à la règle.</li>
+  </ul>
 
   <!-- ===================================================================== -->
   <h2><span class="step-no">8</span>Les phases</h2>
@@ -237,12 +248,34 @@
   <p><code>PhaseHelper::update</code> est appelé à chaque image. Il ne fait rien tant que le stage est terminé ou qu'une
     entité bloque les interactions : la phase ennemie n'arrive donc jamais au milieu d'une chute.</p>
 
+  <!-- ===================================================================== -->
+  <h2><span class="step-no">9</span>Victoire, défaite et écran de fin</h2>
+  <p>Chaque stage de combat a <b>ses propres conditions</b>, dans son <code>map.json</code> (si elles sont absentes :
+    battre tout le monde / tous nos pokémon KO) :</p>
+<pre><span class="s">"victory"</span>: { <span class="s">"type"</span>: <span class="s">"defeatAll"</span> }                <span class="c">// ou { "type": "surviveTurns", "turns": 5 }</span>
+<span class="s">"defeat"</span>:  { <span class="s">"type"</span>: <span class="s">"allAlliesKo"</span> }              <span class="c">// ou { "type": "allyKo", "pokemonId": 390 }</span></pre>
+  <ul>
+    <li><code>CombatStage::checkConditions</code> les vérifie <b>à chaque image</b>, mais <b>seulement quand rien ne
+      bloque</b> : on voit toujours le dernier pokémon tomber avant la fin, et un KO au milieu d'un tour termine le
+      stage tout de suite (vérifier seulement en début de tour le ferait attendre). C'est une poignée de comparaisons.</li>
+    <li>Si les deux arrivent en même temps, la défaite l'emporte.</li>
+    <li>Condition atteinte : <code>StageState::outcome</code> est posé et <code>running</code> passe à faux — on
+      <b>sort de la boucle du stage</b>.</li>
+    <li><code>showStageResult</code> affiche alors « Victoire ! » (bouton <b>Continuer</b>) ou « Défaite… » (bouton
+      <b>Recommencer</b>) et attend le clic. Recommencer restaure l'instantané du roster pris au chargement et relance le
+      même stage.</li>
+  </ul>
+  <figure>
+    <img src="apercu_fin_combat.png" alt="Écran de fin de combat">
+    <figcaption>L'écran de fin, par-dessus la dernière image du stage.</figcaption>
+  </figure>
+
   <h2>Et ensuite</h2>
   <ul>
     <li><b>IA ennemie</b> : en phase ennemie, chaque ennemi choisira une case et une cible, puis appellera les mêmes
       <code>moveTo</code> / <code>attack</code> que le joueur.</li>
     <li><b>Mise en scène du combat</b> : l'échange est déjà calculé ; une scène pourra le rejouer (animations Attack,
-      Hurt…) en posant <code>BlocksInput</code> le temps de l'afficher.</li>
+      Hurt…) avec <code>AnimWait::Yes</code> le temps de l'afficher.</li>
     <li><b>Dialogues</b> : déclenchés à des moments précis (début de tour, KO, combat entre deux pokémon), avec les
       expressions de <code>PokemonPortrait</code>, et bloquants de la même façon.</li>
   </ul>

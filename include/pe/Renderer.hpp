@@ -1,6 +1,8 @@
 #pragma once
 
 #include <SFML/Graphics/RenderTarget.hpp>
+#include "pe/components/StageComponents.hpp"
+
 #include <entt/entity/registry.hpp>
 
 namespace pe::Renderer {
@@ -16,6 +18,9 @@ void drawPokemon(entt::registry& registry, entt::entity pokemon, sf::RenderTarge
 void drawPokemons(entt::registry& registry, sf::RenderTarget& target);
 // Calque d'interface (panneau a droite), en coordonnees ecran. Defini dans Interface.cpp.
 void renderInterface(entt::registry& registry, sf::RenderTarget& target);
+
+// Ecran de fin de combat par-dessus le stage : titre Victoire / Defaite et bouton. Dans Interface.cpp.
+void drawStageResult(entt::registry& registry, sf::RenderTarget& target, Outcome outcome, bool hover);
 
 void drawDebugOverlay(entt::registry& registry, sf::RenderTarget& target); // F1
 

@@ -97,7 +97,7 @@ bool moveTo(entt::registry& registry, entt::entity pokemon, entt::entity tile)
         return false;
     }
 
-    // On lance seulement la marche : la case et l'etat changeront a l'arrivee (finishMove).
+    // On lance seulement la marche : la case et l etat changeront a l arrivee (finishWalk puis finishMove).
     clearTarget(registry);
     registry.remove<PathPreview>(pokemon);
     RangeHelper::clearRanges(registry);
@@ -105,27 +105,16 @@ bool moveTo(entt::registry& registry, entt::entity pokemon, entt::entity tile)
     return true;
 }
 
-void finishMove(entt::registry& registry, entt::entity pokemon)
+void finishMove(entt::registry& registry, entt::entity pokemon, entt::entity from)
 {
-    auto* walking = registry.try_get<Walking>(pokemon);
-    if (!walking) {
+    // La fin commune de la marche (case, Idle, verrou) est deja faite par MovementHelper::finishWalk.
+    // Ici, seulement la regle du combat : Idle -> Moved.
+    auto* machine = registry.try_get<ActionStateMachine>(pokemon);
+    if (!machine) {
         return;
     }
-    const entt::entity arrival = walking->path.back();
-    registry.remove<Walking, BlocksInput>(pokemon);
-
-    // C'est maintenant que les regles changent : nouvelle case, etat Moved.
-    auto& info = registry.get<PokemonInfo>(pokemon);
-    if (auto* machine = registry.try_get<ActionStateMachine>(pokemon)) {
-        machine->originTile = info.tile;
-        machine->state = ActionState::Moved;
-    }
-    info.tile = arrival;
-
-    AnimationHelper::play(registry, pokemon, AnimId::Idle);
-    if (auto* animator = registry.try_get<Animator>(pokemon)) {
-        animator->speed = 1.f;
-    }
+    machine->originTile = from;
+    machine->state = ActionState::Moved;
     if (selected(registry) == pokemon) {
         refreshRanges(registry); // Moved : seulement le rouge autour de sa nouvelle case
     }

@@ -510,4 +510,34 @@ void Renderer::renderInterface(entt::registry& registry, sf::RenderTarget& targe
     drawRightPanel(registry, Panel{target, font, Layout::rightPanelLeft(size), Layout::kPanelWidth});
 }
 
+
+sf::FloatRect Interface::resultButtonRect(sf::Vector2u windowSize)
+{
+    const sf::Vector2f size{240.f, 48.f};
+    return sf::FloatRect({(static_cast<float>(windowSize.x) - size.x) / 2.f, static_cast<float>(windowSize.y) / 2.f + 30.f},
+                         size);
+}
+
+void Renderer::drawStageResult(entt::registry& registry, sf::RenderTarget& target, Outcome outcome, bool hover)
+{
+    target.setView(target.getDefaultView());
+    const sf::Vector2u size = target.getSize();
+    const auto* ui = registry.ctx().find<UiResources>();
+    const sf::Font* font = ui && ui->font ? &*ui->font : nullptr;
+    const Panel p{target, font, 0.f, static_cast<float>(size.x)};
+    const bool victory = outcome != Outcome::Defeat;
+
+    // Voile sombre sur le stage, titre, bouton.
+    rect(p, {0.f, 0.f}, sf::Vector2f(size), sf::Color(0, 0, 0, 150));
+    const sf::FloatRect title({0.f, static_cast<float>(size.y) / 2.f - 70.f}, {static_cast<float>(size.x), 80.f});
+    textCenter(p, victory ? "Victoire !" : "Défaite...", title, 56,
+               victory ? sf::Color(120, 230, 140) : sf::Color(255, 110, 110));
+
+    const sf::FloatRect button = Interface::resultButtonRect(size);
+    const sf::Color fill = victory ? sf::Color(40, 120, 70, 240) : sf::Color(150, 45, 45, 240);
+    rect(p, button.position, button.size, hover ? fill + sf::Color(30, 30, 30, 0) : fill,
+         sf::Color(255, 255, 255, hover ? 255 : 140), 2.f);
+    textCenter(p, victory ? "Continuer" : "Recommencer", button, 22, kTextColor);
+}
+
 } // namespace pe

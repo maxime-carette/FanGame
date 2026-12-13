@@ -49,8 +49,11 @@ add_library(pe_core STATIC
     src/ActionStateHelper.cpp
     src/AnimationHelper.cpp
     src/AttackHelper.cpp
+    src/CinematicStage.cpp
+    src/CombatStage.cpp
     src/CameraHelper.cpp
     src/Database.cpp
+    src/FadeHelper.cpp
     src/Game.cpp
     src/InputLock.cpp
     src/MapLoader.cpp
@@ -62,7 +65,8 @@ add_library(pe_core STATIC
     src/PortraitHelper.cpp
     src/RangeHelper.cpp
     src/Renderer.cpp
-    src/Resources.cpp)
+    src/Resources.cpp
+    src/StageCommon.cpp)
 
 target_include_directories(pe_core PUBLIC include)
 target_link_libraries(pe_core PUBLIC

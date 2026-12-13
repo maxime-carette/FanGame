@@ -166,6 +166,50 @@ std::vector<entt::entity> pathTo(entt::registry& registry, entt::entity pokemon,
     return path;
 }
 
+std::vector<entt::entity> pathBetween(entt::registry& registry, entt::entity from, entt::entity to)
+{
+    const MapInfo* map = findMap(registry);
+    if (!map || from == entt::null || to == entt::null || from == to) {
+        return {};
+    }
+    const sf::Vector2i start = registry.get<TileInfo>(from).pos;
+    const sf::Vector2i end = registry.get<TileInfo>(to).pos;
+    std::vector<int> parent(static_cast<size_t>(map->width) * map->height, -2); // -2 = non visitee
+    const int startIndex = start.y * map->width + start.x;
+    const int endIndex = end.y * map->width + end.x;
+    parent[startIndex] = -1;
+    std::queue<sf::Vector2i> frontier;
+    frontier.push(start);
+
+    // Parcours en largeur sans limite ; seuls les murs et l'eau bloquent.
+    while (!frontier.empty() && parent[endIndex] == -2) {
+        const sf::Vector2i current = frontier.front();
+        frontier.pop();
+        for (const auto& dir : kDirections) {
+            const sf::Vector2i next = current + dir;
+            const entt::entity tile = tileAt(registry, next);
+            if (tile == entt::null) {
+                continue;
+            }
+            const int index = next.y * map->width + next.x;
+            if (parent[index] != -2 || isBlocked(registry.get<TileInfo>(tile).modifier)) {
+                continue;
+            }
+            parent[index] = current.y * map->width + current.x;
+            frontier.push(next);
+        }
+    }
+    if (parent[endIndex] == -2) {
+        return {}; // inaccessible
+    }
+    std::vector<entt::entity> path;
+    for (int index = endIndex; index != startIndex; index = parent[index]) {
+        path.push_back(map->tiles[index]);
+    }
+    std::reverse(path.begin(), path.end());
+    return path;
+}
+
 std::vector<entt::entity> attackTiles(entt::registry& registry, entt::entity pokemon,
                                       const std::vector<entt::entity>& from, entt::entity move)
 {

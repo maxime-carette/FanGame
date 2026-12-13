@@ -1,0 +1,271 @@
+#include "pe/CinematicStage.hpp"
+
+#include "pe/AnimationHelper.hpp"
+#include "pe/FadeHelper.hpp"
+#include "pe/MovementHelper.hpp"
+#include "pe/PokemonFactory.hpp"
+#include "pe/PortraitHelper.hpp"
+#include "pe/RangeHelper.hpp"
+#include "pe/StageCommon.hpp"
+#include "pe/components/CinematicComponents.hpp"
+#include "pe/components/MapComponents.hpp"
+#include "pe/components/MovementComponents.hpp"
+#include "pe/components/PokemonComponents.hpp"
+#include "pe/components/StageComponents.hpp"
+
+#include <algorithm>
+#include <stdexcept>
+#include <string>
+#include <unordered_map>
+
+namespace pe::CinematicStage {
+
+namespace {
+
+using ActorMap = std::unordered_map<std::string, entt::entity>;
+
+Direction parseDirection(const std::string& name)
+{
+    static const std::unordered_map<std::string, Direction> kDirections{
+        {"down", Direction::Down}, {"downRight", Direction::DownRight}, {"right", Direction::Right},
+        {"upRight", Direction::UpRight}, {"up", Direction::Up}, {"upLeft", Direction::UpLeft},
+        {"left", Direction::Left}, {"downLeft", Direction::DownLeft}};
+    const auto it = kDirections.find(name);
+    if (it == kDirections.end()) {
+        throw std::runtime_error("direction inconnue '" + name + "' (down, up, left, right, downLeft...)");
+    }
+    return it->second;
+}
+
+AnimId parseAnim(const std::string& name)
+{
+    if (name == "idle") {
+        return AnimId::Idle;
+    }
+    if (name == "walk") {
+        return AnimId::Walk;
+    }
+    if (name == "hop") {
+        return AnimId::Hop;
+    }
+    if (name == "faint") {
+        return AnimId::Faint;
+    }
+    throw std::runtime_error("animation inconnue '" + name + "' (idle, walk, hop, faint)");
+}
+
+entt::entity actorOf(const ActorMap& actors, const nlohmann::json& j)
+{
+    const auto id = j.at("actor").get<std::string>();
+    const auto it = actors.find(id);
+    if (it == actors.end()) {
+        throw std::runtime_error("acteur inconnu dans le script : '" + id + "'");
+    }
+    return it->second;
+}
+
+ScriptCommand parseCommand(entt::registry& registry, const ActorMap& actors, const nlohmann::json& j)
+{
+    ScriptCommand command;
+    command.wait = j.value("wait", true);
+    const auto op = j.at("do").get<std::string>();
+    if (op == "wait") {
+        command.op = ScriptOp::Wait;
+        command.seconds = j.at("seconds").get<float>();
+    } else if (op == "waitAll") {
+        command.op = ScriptOp::WaitAll;
+    } else if (op == "walk") {
+        command.op = ScriptOp::Walk;
+        command.actor = actorOf(actors, j);
+        const auto to = j.at("to");
+        command.to = {to.at(0).get<int>(), to.at(1).get<int>()};
+        // La case d'arrivee doit exister et etre franchissable.
+        StageCommon::walkableTile(registry, nlohmann::json{{"x", command.to.x}, {"y", command.to.y}}, "walk");
+    } else if (op == "face") {
+        command.op = ScriptOp::Face;
+        command.actor = actorOf(actors, j);
+        command.direction = parseDirection(j.at("direction").get<std::string>());
+    } else if (op == "anim") {
+        command.op = ScriptOp::Anim;
+        command.actor = actorOf(actors, j);
+        command.anim = parseAnim(j.at("name").get<std::string>());
+    } else if (op == "expression") {
+        command.op = ScriptOp::Expression;
+        command.actor = actorOf(actors, j);
+        const auto name = j.at("name").get<std::string>();
+        const auto expression = PortraitHelper::fromString(name);
+        if (!expression) {
+            throw std::runtime_error("expression inconnue '" + name + "'");
+        }
+        command.expression = *expression;
+    } else if (op == "show" || op == "hide") {
+        command.op = op == "show" ? ScriptOp::Show : ScriptOp::Hide;
+        command.actor = actorOf(actors, j);
+    } else if (op == "fadeIn" || op == "fadeOut") {
+        command.op = op == "fadeIn" ? ScriptOp::FadeIn : ScriptOp::FadeOut;
+        command.seconds = j.at("seconds").get<float>();
+    } else {
+        throw std::runtime_error("commande de script inconnue '" + op +
+                                 "' (wait, waitAll, walk, face, anim, expression, show, hide, fadeIn, fadeOut)");
+    }
+    return command;
+}
+
+// Demarre une commande : pose les composants. Renvoie false si elle est deja finie (instantanee).
+bool start(entt::registry& registry, const ScriptCommand& command)
+{
+    switch (command.op) {
+    case ScriptOp::Wait:
+        return true;
+    case ScriptOp::WaitAll:
+        return false;
+    case ScriptOp::Walk: {
+        const entt::entity from = registry.get<PokemonInfo>(command.actor).tile;
+        auto path = RangeHelper::pathBetween(registry, from, RangeHelper::tileAt(registry, command.to));
+        if (path.empty()) {
+            return false; // deja sur place (ou impossible)
+        }
+        MovementHelper::startWalk(registry, command.actor, std::move(path));
+        return true;
+    }
+    case ScriptOp::Face:
+        registry.get<Animator>(command.actor).facing = command.direction;
+        return false;
+    case ScriptOp::Anim: {
+        AnimationHelper::play(registry, command.actor, command.anim);
+        const auto* clip = AnimationHelper::currentClip(registry, command.actor);
+        return clip && !clip->loop; // une animation qui boucle ne "finit" pas : instantanee pour le script
+    }
+    case ScriptOp::Expression:
+        PortraitHelper::setExpression(registry, command.actor, command.expression);
+        return false;
+    case ScriptOp::Show:
+        registry.remove<Hidden>(command.actor);
+        return false;
+    case ScriptOp::Hide:
+        registry.emplace_or_replace<Hidden>(command.actor);
+        return false;
+    case ScriptOp::FadeIn:
+        FadeHelper::start(registry, 1.f, 0.f, command.seconds);
+        return FadeHelper::isFading(registry);
+    case ScriptOp::FadeOut:
+        FadeHelper::start(registry, 0.f, 1.f, command.seconds);
+        return FadeHelper::isFading(registry);
+    }
+    return false;
+}
+
+// Une commande demarree est-elle finie ? On regarde les composants qu'elle a poses.
+bool isDone(entt::registry& registry, const RunningCommand& running)
+{
+    const auto& command = running.command;
+    switch (command.op) {
+    case ScriptOp::Wait:
+        return running.elapsed >= command.seconds;
+    case ScriptOp::Walk:
+        return !registry.all_of<Walking>(command.actor);
+    case ScriptOp::Anim: {
+        const auto& animator = registry.get<Animator>(command.actor);
+        return animator.current != command.anim || animator.finished; // Hop revient tout seul a Idle
+    }
+    case ScriptOp::FadeIn:
+    case ScriptOp::FadeOut:
+        return !FadeHelper::isFading(registry);
+    default:
+        return true;
+    }
+}
+
+} // namespace
+
+void load(entt::registry& registry, const std::vector<entt::entity>& roster, const nlohmann::json& json)
+{
+    // Acteurs : un membre du roster ("roster": n Pokedex) ou un figurant ("pokemonId" + "level").
+    ActorMap actors;
+    for (const auto& a : json.value("actors", nlohmann::json::array())) {
+        const auto id = a.at("id").get<std::string>();
+        if (actors.contains(id)) {
+            throw std::runtime_error("acteur en double : '" + id + "'");
+        }
+        entt::entity pokemon = entt::null;
+        if (a.contains("roster")) {
+            const int dex = a.at("roster").get<int>();
+            for (const auto member : roster) {
+                if (registry.get<PokemonInfo>(member).id == dex) {
+                    pokemon = member;
+                }
+            }
+            if (pokemon == entt::null) {
+                throw std::runtime_error("acteur '" + id + "' : pas de pokemon " + std::to_string(dex) + " dans le roster");
+            }
+        } else {
+            pokemon = PokemonFactory::createPokemon(registry, a.at("pokemonId").get<int>(), a.value("level", 1));
+            PokemonFactory::markStageEntity(registry, pokemon);
+        }
+        StageCommon::placePokemon(registry, pokemon, StageCommon::walkableTile(registry, a, "acteur " + id),
+                                  "acteur " + id);
+        registry.emplace_or_replace<ScriptActor>(pokemon, id);
+        if (a.contains("facing")) {
+            registry.get<Animator>(pokemon).facing = parseDirection(a.at("facing").get<std::string>());
+        }
+        if (a.value("hidden", false)) {
+            registry.emplace_or_replace<Hidden>(pokemon);
+        }
+        actors.emplace(id, pokemon);
+    }
+
+    // Script : la file, dans l'ordre du JSON.
+    CinematicScript script;
+    for (const auto& j : json.at("script")) {
+        script.pending.push_back(parseCommand(registry, actors, j));
+    }
+    registry.ctx().insert_or_assign(std::move(script));
+}
+
+void update(entt::registry& registry, float dt)
+{
+    // Pas de machine a etats en cinematique : une marche finie ne declenche rien de plus.
+    registry.clear<WalkFinished>();
+
+    auto& script = registry.ctx().get<CinematicScript>();
+
+    // 1. Nettoyer : retirer les commandes finies.
+    for (auto& running : script.running) {
+        running.elapsed += dt;
+    }
+    std::erase_if(script.running, [&](const RunningCommand& r) { return isDone(registry, r); });
+
+    // 2. Avancer : demarrer les suivantes tant qu'aucune commande bloquante n'est en cours.
+    while (!script.pending.empty()) {
+        const bool blocked = std::any_of(script.running.begin(), script.running.end(),
+                                         [](const RunningCommand& r) { return r.command.wait; });
+        if (blocked) {
+            break;
+        }
+        if (script.pending.front().op == ScriptOp::WaitAll) {
+            if (!script.running.empty()) {
+                break; // attendre que tout ce qui tourne soit fini
+            }
+            script.pending.pop_front();
+            continue;
+        }
+        const ScriptCommand command = script.pending.front();
+        script.pending.pop_front();
+        if (start(registry, command)) {
+            script.running.push_back({command, 0.f});
+        }
+    }
+
+    // 3. Finir : plus rien a lancer ni en cours -> fin du stage.
+    if (script.pending.empty() && script.running.empty()) {
+        registry.ctx().get<StageState>().running = false;
+    }
+}
+
+void unload(entt::registry& registry)
+{
+    registry.clear<ScriptActor, Hidden>();
+    registry.ctx().insert_or_assign(CinematicScript{});
+}
+
+} // namespace pe::CinematicStage

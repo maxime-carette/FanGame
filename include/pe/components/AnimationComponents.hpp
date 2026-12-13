@@ -55,7 +55,11 @@ struct Animator {
     float elapsed = 0.f;
     bool finished = false; // animation non bouclee arrivee au bout
     float speed = 1.f;     // multiplicateur de vitesse (2 = deux fois plus vite)
+    bool blocking = false; // joue avec AnimWait::Yes : bloque le joueur jusqu'a la fin
 };
+
+// Jouer une animation en faisant attendre le joueur jusqu'a sa fin (Yes) ou non (No).
+enum class AnimWait { No, Yes };
 
 // KO en train de tomber : hors carte pour les regles, encore dessine sur `tile`.
 struct Fainting {

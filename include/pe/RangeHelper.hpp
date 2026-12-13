@@ -22,6 +22,11 @@ std::vector<entt::entity> reachableTiles(entt::registry& registry, entt::entity 
 // Cases a traverser dans l'ordre, depart exclu ; vide si la case est inaccessible ou sa propre case.
 std::vector<entt::entity> pathTo(entt::registry& registry, entt::entity pokemon, entt::entity tile);
 
+// Plus court chemin pour une choregraphie (cinematique) : sans limite de points de mouvement et
+// sans gene des autres pokemon ; murs et eau restent infranchissables. Depart exclu, vide si
+// from == to ou si c'est impossible.
+std::vector<entt::entity> pathBetween(entt::registry& registry, entt::entity from, entt::entity to);
+
 // Cases a portee de l'attaque `move` depuis une des cases `from` (hors cases `from`).
 std::vector<entt::entity> attackTiles(entt::registry& registry, entt::entity pokemon,
                                       const std::vector<entt::entity>& from, entt::entity move);

@@ -1,5 +1,6 @@
 #include "pe/AnimationHelper.hpp"
 
+#include "pe/InputLock.hpp"
 #include "pe/Resources.hpp"
 #include "pe/components/PokemonComponents.hpp"
 #include "pe/components/StageComponents.hpp"
@@ -115,16 +116,27 @@ bool has(entt::registry& registry, entt::entity pokemon, AnimId anim)
     return animator && clipOf(*animator, anim) != nullptr;
 }
 
-void play(entt::registry& registry, entt::entity pokemon, AnimId anim)
+void play(entt::registry& registry, entt::entity pokemon, AnimId anim, AnimWait wait)
 {
     auto* animator = registry.try_get<Animator>(pokemon);
     if (!animator) {
         return;
     }
+    // Une animation bloquante interrompue libere son verrou.
+    if (animator->blocking) {
+        animator->blocking = false;
+        InputLock::release(registry, pokemon);
+    }
     animator->current = clipOf(*animator, anim) ? anim : AnimId::Idle; // absente -> Idle
     animator->frame = 0;
     animator->elapsed = 0.f;
     animator->finished = false;
+
+    const AnimationClip* clip = clipOf(*animator, animator->current);
+    if (wait == AnimWait::Yes && clip && !clip->loop) {
+        animator->blocking = true;
+        InputLock::acquire(registry, pokemon);
+    }
 }
 
 const AnimationClip* currentClip(entt::registry& registry, entt::entity pokemon)
@@ -166,6 +178,11 @@ void update(entt::registry& registry, float dt)
                 animator.elapsed = 0.f;
             }
         }
+        // Animation bloquante terminee : on rend la main.
+        if (animator.finished && animator.blocking) {
+            animator.blocking = false;
+            InputLock::release(registry, entity);
+        }
         // Le saut est un petit effet : une fois fini, on revient a Idle.
         if (animator.finished && animator.current == AnimId::Hop) {
             animator.current = AnimId::Idle;
@@ -175,7 +192,8 @@ void update(entt::registry& registry, float dt)
         }
     }
 
-    // 2. Terminer les chutes : ennemi detruit, allie masque. Le blocage est leve.
+    // 2. Terminer les chutes : ennemi detruit, allie masque.
+    //    (Faint est jouee avec AnimWait::Yes : son verrou a ete libere a l'etape 1.)
     std::vector<entt::entity> done;
     for (auto [entity, fainting] : registry.view<Fainting>().each()) {
         const auto* animator = registry.try_get<Animator>(entity);
@@ -184,7 +202,7 @@ void update(entt::registry& registry, float dt)
         }
     }
     for (const auto entity : done) {
-        registry.remove<Fainting, BlocksInput>(entity);
+        registry.remove<Fainting>(entity);
         if (!registry.all_of<Playable>(entity)) {
             const auto& pool = registry.get<PokemonMovePool>(entity);
             std::vector<entt::entity> moves(pool.moves.begin(), pool.moves.begin() + pool.count);

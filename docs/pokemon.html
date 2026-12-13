@@ -17,6 +17,8 @@
     padding: 18px; box-shadow: var(--shadow); text-align: center;
   }
   .mon .face { --s: 2.5; margin: 0 auto; border: 2px solid var(--accent); }
+  .group-title { font-size: 20px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em;
+                 margin: 48px 0 0; border-top: 1px solid var(--border); padding-top: 16px; }
   /* Le centre de chaque image Donjon Mystere est ~4 px au-dessus du sol : l'ombre est placee la (x3). */
   .mon .stage-sprite {
     position: relative; height: 250px; display: flex; align-items: center; justify-content: center;
@@ -66,7 +68,8 @@
   <span class="brand">PokémonEmblem</span>
   <a href="architecture.html">1. Démarrage d'une partie</a>
   <a class="current" href="pokemon.html">2. Un pokémon</a>
-  <a href="tour-de-jeu.html">3. Un tour de jeu</a>
+  <a href="tour-de-jeu.html">3. Un tour de combat</a>
+  <a href="cinematique.html">4. Les cinématiques</a>
 </nav>
 
 <div class="layout">
@@ -90,12 +93,16 @@
       <li><a href="#portrait"><span>PokemonPortrait</span></a></li>
       <li><a href="#animator"><span>Animator</span></a></li>
       <li><a href="#playable"><span>Playable</span><span>tag</span></a></li>
-      <li class="sep">pendant un stage</li>
+      <li class="sep">dans tous les stages</li>
+      <li><a href="#walking"><span>Walking / BlocksInput</span></a></li>
+      <li><a href="#stage"><span>StageEntity</span><span>tag</span></a></li>
+      <li class="sep">en combat seulement</li>
       <li><a href="#machine"><span>ActionStateMachine</span></a></li>
       <li><a href="#selected"><span>Selected / Targeted</span></a></li>
       <li><a href="#acted"><span>HasActed</span><span>tag</span></a></li>
       <li><a href="#ko"><span>Fainted / Fainting</span></a></li>
-      <li><a href="#stage"><span>StageEntity</span><span>tag</span></a></li>
+      <li class="sep">en cinématique seulement</li>
+      <li><a href="#actor"><span>ScriptActor / Hidden</span></a></li>
     </ul>
   </aside>
 
@@ -105,9 +112,13 @@
     <p class="lead">Dans le code, un pokémon n'est pas une classe : c'est une <b>entité</b> EnTT (un simple numéro) à laquelle
       on accroche des <b>composants</b> (des structs de données). Fais défiler : Évoli, à gauche, montre l'effet de chaque
       composant.</p>
-    <div class="note">Les composants du haut sont posés une fois pour toutes par
-      <code>PokemonFactory::createPokemon(registry, 133, 5)</code>. Ceux du bas apparaissent et disparaissent pendant un
-      stage : c'est leur <b>présence</b> qui porte l'information (« sélectionné », « a joué », « KO »…).</div>
+    <div class="note">Trois familles de composants :
+      <b>toujours là</b>, posés une fois pour toutes par <code>PokemonFactory::createPokemon(registry, 133, 5)</code> ;
+      <b>dans tous les stages</b>, pendant une marche ou un blocage ;
+      et ceux <b>propres à un type de stage</b> (combat ou cinématique), posés à l'entrée du stage et retirés à la sortie.
+      Pour ces derniers, c'est leur <b>présence</b> qui porte l'information (« sélectionné », « a joué », « KO », « caché »…).</div>
+
+    <h2 class="group-title">Toujours là</h2>
 
     <!-- ---------------------------------------------------------------- -->
     <section class="comp" id="info" data-expr="Normal" data-anim="idle">
@@ -220,7 +231,44 @@ autres stats = 2 × base × niveau / 100 + 5</pre>
       </ul>
     </section>
 
+    <!-- ================================================================ -->
+    <h2 class="group-title">Dans tous les stages</h2>
+
+    <section class="comp" id="walking" data-expr="Normal" data-anim="walk">
+      <h2><code>Walking</code> / <code>WalkFinished</code> / <code>BlocksInput</code><span class="tag temp">pendant une marche</span></h2>
+      <ul>
+        <li><code>Walking { path, next, position, speed }</code> : le pokémon est en train de marcher case par case
+          (10 cases/s). Posé par <code>MovementHelper::startWalk</code> — en combat après un clic sur une case bleue,
+          en cinématique par la commande <code>walk</code>. Pendant la marche, il est dessiné à
+          <code>position</code>, entre deux cases.</li>
+        <li><code>WalkFinished { from }</code> : <b>événement</b> posé à l'arrivée, une fois le pokémon sur sa nouvelle
+          case. Le type de stage décide de la suite : le combat le consomme pour passer la machine à états en Moved, la
+          cinématique le retire simplement. <code>MovementHelper</code> ne connaît pas le combat.</li>
+        <li><code>BlocksInput { count }</code> : tant qu'une entité en a un, le joueur ne peut rien faire. C'est un
+          <b>compteur</b> manipulé par <code>InputLock::acquire</code> / <code>release</code> : une marche, une animation
+          jouée avec <code>AnimWait::Yes</code> (la chute au KO) ou plus tard un dialogue posent chacun leur verrou, et
+          la fin de l'un ne libère pas celui de l'autre.</li>
+      </ul>
+    </section>
+
     <!-- ---------------------------------------------------------------- -->
+    <section class="comp" id="stage" data-expr="Normal" data-anim="idle">
+      <h2><code>StageEntity</code><span class="tag enemy">tag</span></h2>
+      <p>Évoli ne l'a <b>jamais</b> : il est réservé à ce que le stage crée et détruit (carte, cases, caméra, ennemis et
+        leurs attaques, figurants d'une cinématique). À la fin du stage, <code>unloadStage</code> détruit tout ce qui le
+        porte d'un coup, et Évoli, qui fait partie du roster, passe au stage suivant (hors carte, en Idle, face au bas).</p>
+      <div class="card">
+        <b>En résumé</b>, un Ratentif ennemi =
+        <code>PokemonInfo</code> + <code>PokemonStats</code> + <code>PokemonMovePool</code> + <code>PokemonPortrait</code>
+        + <code>Animator</code> + <span class="tag enemy">StageEntity</span>, et Évoli =
+        les mêmes + <span class="tag ally">Playable</span>.
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <h2 class="group-title">En combat seulement</h2>
+    <p>Posés par <code>CombatStage</code> et les helpers du combat, tous retirés par <code>CombatStage::unload</code>.</p>
+
     <section class="comp" id="machine" data-expr="Determined" data-anim="idle">
       <h2><code>ActionStateMachine</code><span class="tag temp">phase joueur</span></h2>
       <p>Ce que le pokémon peut encore faire ce tour-ci. Posée neuve (Idle) sur chaque allié au début de la phase joueur.</p>
@@ -229,7 +277,7 @@ autres stats = 2 × base × niveau / 100 + 5</pre>
       </p>
       <p>Idle : peut se déplacer ou attaquer. Moved : déjà déplacé, peut encore attaquer ou passer. End : a fini.
         <code>originTile</code> garde la case de départ pour annuler un déplacement. Le détail est dans
-        <a href="tour-de-jeu.html">« Un tour de jeu »</a>.</p>
+        <a href="tour-de-jeu.html">« Un tour de combat »</a>.</p>
     </section>
 
     <!-- ---------------------------------------------------------------- -->
@@ -259,23 +307,27 @@ autres stats = 2 × base × niveau / 100 + 5</pre>
           tous ses PV à la fin du stage.</li>
         <li><code>Fainting { tile }</code> : il est en train de tomber. Pour les règles il n'est déjà plus sur la carte
           (<code>tile = null</code>), mais on le dessine encore sur cette case le temps de l'animation <b>Faint</b>.</li>
-        <li>Pendant la chute, il porte aussi <code>BlocksInput</code> : tant qu'une entité a ce tag, le joueur ne peut
-          rien faire (règle globale, <code>InputLock</code>). À la fin : ennemi détruit, allié masqué, blocage levé.</li>
+        <li>La chute est jouée avec <code>AnimWait::Yes</code> : elle pose un verrou <code>BlocksInput</code>, le joueur
+          attend la fin, et les conditions de victoire / défaite aussi. À la fin : ennemi détruit, allié masqué, verrou
+          libéré.</li>
       </ul>
     </section>
 
-    <!-- ---------------------------------------------------------------- -->
-    <section class="comp" id="stage" data-expr="Normal" data-anim="idle">
-      <h2><code>StageEntity</code><span class="tag enemy">tag</span></h2>
-      <p>Évoli ne l'a <b>jamais</b> : il est réservé à ce que le stage crée et détruit (carte, cases, caméra, ennemis et
-        leurs attaques). À la fin du stage, <code>unloadStage</code> détruit tout ce qui le porte d'un coup, et Évoli,
-        qui fait partie du roster, passe au stage suivant.</p>
-      <div class="card">
-        <b>En résumé</b>, un Ratentif ennemi =
-        <code>PokemonInfo</code> + <code>PokemonStats</code> + <code>PokemonMovePool</code> + <code>PokemonPortrait</code>
-        + <code>Animator</code> + <span class="tag enemy">StageEntity</span>, et Évoli =
-        les mêmes + <span class="tag ally">Playable</span>.
-      </div>
+    <!-- ================================================================ -->
+    <h2 class="group-title">En cinématique seulement</h2>
+    <p>Posés par <code>CinematicStage::load</code>, retirés par <code>CinematicStage::unload</code>. Seuls les membres du
+      roster cités dans les <code>actors</code> du script viennent sur la carte ; les autres restent hors carte.</p>
+
+    <section class="comp" id="actor" data-expr="Happy" data-anim="idle">
+      <h2><code>ScriptActor</code> / <code>Hidden</code><span class="tag temp">cinématique</span></h2>
+      <ul>
+        <li><code>ScriptActor { id }</code> : le nom du pokémon dans le script (<code>"evoli"</code>, <code>"chef"</code>…).
+          Les commandes le désignent par ce nom.</li>
+        <li><code>Hidden</code> (tag) : présent sur la carte mais pas dessiné. Un acteur déclaré
+          <code>"hidden": true</code> attend la commande <code>show</code> pour apparaître.</li>
+      </ul>
+      <p>Pendant une cinématique, Évoli n'a <b>aucune</b> machine à états : le script ne fait que lui poser des
+        <code>Walking</code>, des animations et des expressions. Voir <a href="cinematique.html">4. Les cinématiques</a>.</p>
     </section>
   </main>
 </div>

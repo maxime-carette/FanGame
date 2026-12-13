@@ -1,0 +1,26 @@
+{
+  "type": "cinematic",
+  "tileSize": 24,
+  "background": "../01/background.png",
+  "terrain": "../01/background.pmdmap",
+  "actors": [
+    { "id": "evoli",  "roster": 133, "x": 3, "y": 13, "facing": "up" },
+    { "id": "ouisti", "roster": 390, "x": 6, "y": 13, "facing": "up" },
+    { "id": "chef",   "pokemonId": 504, "level": 5, "x": 5, "y": 2, "hidden": true }
+  ],
+  "script": [
+    { "do": "fadeIn", "seconds": 1.0 },
+    { "do": "walk", "actor": "evoli",  "to": [4, 9], "wait": false },
+    { "do": "walk", "actor": "ouisti", "to": [5, 9] },
+    { "do": "waitAll" },
+    { "do": "face", "actor": "evoli", "direction": "up" },
+    { "do": "face", "actor": "ouisti", "direction": "up" },
+    { "do": "wait", "seconds": 0.4 },
+    { "do": "show", "actor": "chef" },
+    { "do": "anim", "actor": "chef", "name": "hop" },
+    { "do": "expression", "actor": "ouisti", "name": "determined" },
+    { "do": "anim", "actor": "ouisti", "name": "hop", "wait": false },
+    { "do": "wait", "seconds": 0.8 },
+    { "do": "fadeOut", "seconds": 1.0 }
+  ]
+}

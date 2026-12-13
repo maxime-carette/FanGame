@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Les cinématiques</title>
+<link rel="stylesheet" href="doc.css">
+<style>
+  .cmd td:first-child, .cmd td:nth-child(2) { font-family: Consolas, monospace; font-size: 14px; white-space: nowrap; }
+  .timeline { list-style: none; padding: 0; margin: 14px 0; border-left: 3px solid var(--border); }
+  .timeline li { position: relative; padding: 4px 0 12px 22px; }
+  .timeline li::before {
+    content: ""; position: absolute; left: -8px; top: 9px; width: 13px; height: 13px; border-radius: 50%;
+    background: var(--surface); border: 3px solid var(--accent);
+  }
+  .timeline li.par::before { border-color: var(--gold); }
+  .timeline b { font-family: Consolas, monospace; font-size: 14px; }
+  .shots { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 760px) { .shots { grid-template-columns: 1fr; } }
+  .shots img { width: 100%; }
+</style>
+</head>
+<body>
+<nav class="topnav">
+  <span class="brand">PokémonEmblem</span>
+  <a href="architecture.html">1. Démarrage d'une partie</a>
+  <a href="pokemon.html">2. Un pokémon</a>
+  <a href="tour-de-jeu.html">3. Un tour de combat</a>
+  <a class="current" href="cinematique.html">4. Les cinématiques</a>
+</nav>
+
+<main class="page">
+  <h1>Les cinématiques</h1>
+  <p class="lead">Un stage <code>"type": "cinematic"</code> n'a ni règles ni clics : son JSON contient un <b>script</b>
+    (déplacements, animations, expressions, fondus, attentes) que le jeu lit et joue, puis le stage se termine tout seul.
+    Exemple : la scène avant un combat. Le code est dans <code>src/CinematicStage.cpp</code>.</p>
+
+  <div class="shots">
+    <figure>
+      <img src="apercu_cinematique_fondu.png" alt="Début de la cinématique, en fondu">
+      <figcaption>0,5 s : le fondu depuis le noir (<code>fadeIn</code>), Évoli et Ouisticram en bas.</figcaption>
+    </figure>
+    <figure>
+      <img src="apercu_cinematique.png" alt="La cinématique, le chef apparaît">
+      <figcaption>Ils sont montés ensemble, se sont tournés vers le haut, et le chef est apparu (<code>show</code>).</figcaption>
+    </figure>
+  </div>
+  <p>Même mise en page qu'un combat, mais les panneaux ne sont pas dessinés. Pour le moment le joueur ne peut rien
+    faire pendant une cinématique (ni la passer).</p>
+
+  <!-- ===================================================================== -->
+  <h2><span class="step-no">1</span>Le JSON d'une cinématique</h2>
+  <span class="file-label">res/stage/00_intro/map.json</span>
+<pre>{
+  <span class="s">"type"</span>: <span class="s">"cinematic"</span>,
+  <span class="s">"background"</span>: <span class="s">"../01/background.png"</span>, <span class="s">"terrain"</span>: <span class="s">"../01/background.pmdmap"</span>,
+  <span class="s">"actors"</span>: [
+    { <span class="s">"id"</span>: <span class="s">"evoli"</span>,  <span class="s">"roster"</span>: 133, <span class="s">"x"</span>: 3, <span class="s">"y"</span>: 13, <span class="s">"facing"</span>: <span class="s">"up"</span> },
+    { <span class="s">"id"</span>: <span class="s">"ouisti"</span>, <span class="s">"roster"</span>: 390, <span class="s">"x"</span>: 6, <span class="s">"y"</span>: 13, <span class="s">"facing"</span>: <span class="s">"up"</span> },
+    { <span class="s">"id"</span>: <span class="s">"chef"</span>,   <span class="s">"pokemonId"</span>: 504, <span class="s">"level"</span>: 5, <span class="s">"x"</span>: 5, <span class="s">"y"</span>: 2, <span class="s">"hidden"</span>: true }
+  ],
+  <span class="s">"script"</span>: [
+    { <span class="s">"do"</span>: <span class="s">"fadeIn"</span>, <span class="s">"seconds"</span>: 1.0 },
+    { <span class="s">"do"</span>: <span class="s">"walk"</span>, <span class="s">"actor"</span>: <span class="s">"evoli"</span>,  <span class="s">"to"</span>: [4, 9], <span class="s">"wait"</span>: false },
+    { <span class="s">"do"</span>: <span class="s">"walk"</span>, <span class="s">"actor"</span>: <span class="s">"ouisti"</span>, <span class="s">"to"</span>: [5, 9] },
+    { <span class="s">"do"</span>: <span class="s">"waitAll"</span> },
+    { <span class="s">"do"</span>: <span class="s">"face"</span>, <span class="s">"actor"</span>: <span class="s">"evoli"</span>, <span class="s">"direction"</span>: <span class="s">"up"</span> },
+    { <span class="s">"do"</span>: <span class="s">"face"</span>, <span class="s">"actor"</span>: <span class="s">"ouisti"</span>, <span class="s">"direction"</span>: <span class="s">"up"</span> },
+    { <span class="s">"do"</span>: <span class="s">"wait"</span>, <span class="s">"seconds"</span>: 0.4 },
+    { <span class="s">"do"</span>: <span class="s">"show"</span>, <span class="s">"actor"</span>: <span class="s">"chef"</span> },
+    { <span class="s">"do"</span>: <span class="s">"anim"</span>, <span class="s">"actor"</span>: <span class="s">"chef"</span>, <span class="s">"name"</span>: <span class="s">"hop"</span> },
+    { <span class="s">"do"</span>: <span class="s">"expression"</span>, <span class="s">"actor"</span>: <span class="s">"ouisti"</span>, <span class="s">"name"</span>: <span class="s">"determined"</span> },
+    { <span class="s">"do"</span>: <span class="s">"anim"</span>, <span class="s">"actor"</span>: <span class="s">"ouisti"</span>, <span class="s">"name"</span>: <span class="s">"hop"</span>, <span class="s">"wait"</span>: false },
+    { <span class="s">"do"</span>: <span class="s">"wait"</span>, <span class="s">"seconds"</span>: 0.8 },
+    { <span class="s">"do"</span>: <span class="s">"fadeOut"</span>, <span class="s">"seconds"</span>: 1.0 }
+  ]
+}</pre>
+  <p>Le fond et le terrain peuvent être ceux d'un autre stage (chemins relatifs au dossier du <code>map.json</code>).</p>
+
+  <h3>Les acteurs</h3>
+  <ul>
+    <li><code>"roster": 133</code> : un de <b>nos</b> pokémon (par numéro de Pokédex). Il garde ses PV, PP, expressions…
+      Les membres du roster qui ne sont pas cités restent hors de la carte.</li>
+    <li><code>"pokemonId"</code> + <code>"level"</code> : un <b>figurant</b> créé pour la scène, détruit à la fin
+      (<code>StageEntity</code>).</li>
+    <li><code>"facing"</code> (optionnel) : la direction de départ ; <code>"hidden": true</code> (optionnel) : présent
+      mais invisible jusqu'à un <code>show</code>.</li>
+    <li>Chaque acteur reçoit <code>ScriptActor { id }</code> : c'est par cet <code>id</code> que le script le désigne.</li>
+  </ul>
+  <p>Le chargement refuse un acteur inconnu, une commande inconnue, une case hors carte ou dans un mur, un membre du
+    roster absent : le jeu s'arrête avec un message clair plutôt que de jouer une scène fausse.</p>
+
+  <!-- ===================================================================== -->
+  <h2><span class="step-no">2</span>Les commandes</h2>
+  <table class="cmd">
+    <tr><th>Commande</th><th>Paramètres</th><th>Ce qu'elle fait</th><th>Finie quand…</th></tr>
+    <tr><td>wait</td><td>seconds</td><td>rien : une pause</td><td>le délai est écoulé</td></tr>
+    <tr><td>waitAll</td><td>—</td><td>attend que toutes les commandes en cours soient finies</td><td>(voir plus bas)</td></tr>
+    <tr><td>walk</td><td>actor, to [x, y]</td><td>pose <code>Walking</code> sur le plus court chemin (<code>RangeHelper::pathBetween</code> : murs et eau évités, les autres pokémon ignorés)</td><td>plus de <code>Walking</code></td></tr>
+    <tr><td>face</td><td>actor, direction</td><td>tourne l'acteur (<code>down</code>, <code>up</code>, <code>left</code>, <code>right</code>, <code>downLeft</code>…)</td><td>tout de suite</td></tr>
+    <tr><td>anim</td><td>actor, name</td><td>joue <code>idle</code>, <code>walk</code>, <code>hop</code> ou <code>faint</code></td><td>l'animation est terminée (tout de suite pour une animation qui boucle)</td></tr>
+    <tr><td>expression</td><td>actor, name</td><td>change le portrait (<code>determined</code>, <code>happy</code>, <code>angry</code>…)</td><td>tout de suite</td></tr>
+    <tr><td>show / hide</td><td>actor</td><td>retire / pose <code>Hidden</code></td><td>tout de suite</td></tr>
+    <tr><td>fadeIn / fadeOut</td><td>seconds</td><td>fondu depuis / vers le noir (<code>ScreenFade</code>)</td><td>le fondu est fini</td></tr>
+  </table>
+
+  <h3>L'option <code>"wait"</code></h3>
+  <ul>
+    <li><code>"wait": true</code> (par défaut) : le script <b>attend</b> que la commande soit finie avant de passer à la
+      suivante.</li>
+    <li><code>"wait": false</code> : la commande démarre et le script passe <b>tout de suite</b> à la suivante — c'est
+      ainsi qu'Évoli et Ouisticram marchent en même temps.</li>
+    <li><code>waitAll</code> attend que toutes les commandes encore en cours (y compris les <code>"wait": false</code>)
+      soient finies.</li>
+  </ul>
+  <p>Le déroulé de l'exemple (bleu = le script attend, jaune = lancé sans attendre) :</p>
+  <ul class="timeline">
+    <li><b>fadeIn 1 s</b> — l'écran sort du noir ; le script attend.</li>
+    <li class="par"><b>walk evoli → (4, 9)</b> — lancée, on n'attend pas…</li>
+    <li><b>walk ouisti → (5, 9)</b> — … et on attend celle-ci : les deux marchent ensemble.</li>
+    <li><b>waitAll</b> — si Évoli est encore en route, on l'attend.</li>
+    <li><b>face × 2, wait 0,4 s, show chef</b> — ils regardent vers le haut, le chef apparaît.</li>
+    <li><b>anim chef hop</b> — on attend la fin du saut.</li>
+    <li class="par"><b>expression ouisti determined, anim ouisti hop</b> — sa tête change, il saute sans qu'on attende.</li>
+    <li><b>wait 0,8 s, fadeOut 1 s</b> — l'écran repasse au noir. La file est vide : fin du stage.</li>
+  </ul>
+
+  <!-- ===================================================================== -->
+  <h2><span class="step-no">3</span>La file du script : qui la gère ?</h2>
+  <p><code>CinematicStage::update</code>, appelé à chaque image par la boucle du stage. Le script lu au chargement est
+    rangé dans <code>registry.ctx()</code> :</p>
+<pre><span class="k">struct</span> <span class="t">CinematicScript</span> {
+    std::deque&lt;ScriptCommand&gt; pending;      <span class="c">// la file, dans l'ordre du JSON</span>
+    std::vector&lt;RunningCommand&gt; running;    <span class="c">// démarrées, pas encore finies (+ temps écoulé)</span>
+};</pre>
+  <p>À chaque image, trois temps :</p>
+  <ol>
+    <li><b>Nettoyer</b> : retirer de <code>running</code> les commandes finies. Pour le savoir, on regarde les composants
+      qu'elles ont posés (plus de <code>Walking</code>, animation <code>finished</code>, fondu terminé, délai écoulé).</li>
+    <li><b>Avancer</b> : tant qu'aucune commande de <code>running</code> n'a <code>"wait": true</code>, on dépile la
+      suivante (<code>pop_front</code>) et on la <b>démarre</b>. Une commande instantanée (<code>face</code>,
+      <code>show</code>, <code>expression</code>…) est finie tout de suite ; les autres vont dans <code>running</code>.
+      <code>waitAll</code> n'est dépilée que quand <code>running</code> est vide.</li>
+    <li><b>Finir</b> : file vide et <code>running</code> vide → <code>StageState::running = false</code>, la boucle du
+      stage s'arrête.</li>
+  </ol>
+
+  <h3>Comment ça se mélange avec la boucle commune</h3>
+  <div class="flow">
+    <div class="box"><b>update(dt) — commun</b><span>MovementHelper (Walking), AnimationHelper (Animator), FadeHelper (ScreenFade)</span></div>
+    <div class="arrow">→</div>
+    <div class="box"><b>combat</b><span>CombatStage::update : phases, souris, conditions…</span></div>
+    <div class="arrow">ou</div>
+    <div class="box"><b>cinématique</b><span>CinematicStage::update : la file du script</span></div>
+  </div>
+  <div class="note"><b>Le script ne fait rien bouger lui-même.</b> <code>walk</code> appelle
+    <code>MovementHelper::startWalk</code>, <code>anim</code> appelle <code>AnimationHelper::play</code>,
+    <code>fadeOut</code> lance <code>ScreenFade</code> : exactement les mêmes composants que le combat utilise. Ce sont
+    les systèmes de la partie commune qui les font avancer, image par image, dans les deux types de stage. Le script se
+    contente ensuite de regarder si c'est fini.</div>
+  <p>Une marche finie pose l'événement <code>WalkFinished</code> ; en combat il fait passer la machine à états en Moved,
+    en cinématique il est simplement retiré (il n'y a pas de machine à états).</p>
+
+  <!-- ===================================================================== -->
+  <h2><span class="step-no">4</span>Avant et après</h2>
+  <ul>
+    <li><b>Entrée</b> : seuls les acteurs sont posés sur la carte, avec <code>ScriptActor</code> (et <code>Hidden</code>
+      s'ils sont cachés). Aucun composant de combat (machine à états, sélection…).</li>
+    <li><b>Sortie</b> (<code>unloadStage</code>) : <code>ScriptActor</code> et <code>Hidden</code> retirés, figurants
+      détruits, nos pokémon hors carte, en Idle, face au bas. Le fondu est remis à zéro au chargement du stage suivant.</li>
+    <li>Comme pour tout stage, un instantané du roster est pris au chargement.</li>
+  </ul>
+
+  <h2>Et ensuite</h2>
+  <ul>
+    <li><b>Dialogues</b> : une commande <code>say</code> (boîte de texte, portrait avec l'expression, clic pour
+      continuer) s'ajoutera à la même file — et on pourra s'en servir aussi pendant un combat.</li>
+    <li><b>Passer la cinématique</b>, déplacer la <b>caméra</b>, d'autres animations : chaque nouvelle commande ajoute
+      un cas à <code>start</code> et à <code>isDone</code>, rien d'autre ne change.</li>
+  </ul>
+</main>
+</body>
+</html>

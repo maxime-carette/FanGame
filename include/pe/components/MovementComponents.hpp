@@ -26,6 +26,12 @@ struct Walking {
     float speed = 0.f;              // pixels par seconde
 };
 
+// Evenement : la marche vient de finir (le pokemon est deja sur sa case d'arrivee).
+// Pose par MovementHelper ; consomme par le type de stage (combat : passage a Moved).
+struct WalkFinished {
+    entt::entity from = entt::null; // case de depart
+};
+
 // Morceaux de la fleche de deplacement (un PNG chacun dans res/ui/arrows/).
 // HeadFromX : la fleche arrive de ce cote et pointe a l'oppose. CornerAB : relie les cotes A et B.
 enum class ArrowPiece {

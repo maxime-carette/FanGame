@@ -1,5 +1,7 @@
 #pragma once
 
+#include "pe/components/StageComponents.hpp"
+
 #include <SFML/Graphics/RenderWindow.hpp>
 #include <entt/entity/registry.hpp>
 
@@ -17,14 +19,31 @@ void initData(entt::registry& registry);
 // Cree les 4 pokemon de depart (niveau 5), jamais detruits.
 std::vector<entt::entity> createNewGame(entt::registry& registry);
 
-// Lit res/stage/XX/map.json : carte, tuiles, ennemis, camera ; place le roster.
+// Lit res/stage/XX/map.json. Commun : carte, cases, camera, instantane du roster ;
+// puis selon "type" : CombatStage::load ou CinematicStage::load.
 void loadStage(entt::registry& registry, const std::vector<entt::entity>& roster,
                const std::filesystem::path& mapJson);
 
-// Boucle principale du stage : handleEvents / update / render.
+// Boucle du stage : handleEvents / update / render (commun + partie du type de stage).
+// S'arrete quand StageState::running passe a false (condition de fin, script termine, fenetre fermee).
 void stageLoop(entt::registry& registry, sf::RenderWindow& window);
 
-// Detruit tout ce qui a StageEntity. Le roster survit.
+// Commun : detruit tout ce qui a StageEntity, roster hors carte et en Idle ; puis partie du type.
 void unloadStage(entt::registry& registry);
+
+// Ce que le joueur choisit apres un stage.
+enum class StageChoice { Continue, Retry, Quit };
+
+// Ecran de fin d'un combat (Victoire / Defaite) : attend le clic sur Continuer ou Recommencer.
+StageChoice showStageResult(entt::registry& registry, sf::RenderWindow& window);
+
+// loadStage + stageLoop (+ ecran de fin pour un combat) + unloadStage.
+// Retry : le roster est deja restaure, il suffit de relancer le meme stage.
+StageChoice runStage(entt::registry& registry, sf::RenderWindow& window, const std::vector<entt::entity>& roster,
+                     const std::filesystem::path& mapJson);
+
+// Copie du roster (PV, PP, attaque equipee, expression), prise a chaque loadStage.
+void takeRosterSnapshot(entt::registry& registry);
+void restoreRosterSnapshot(entt::registry& registry);
 
 } // namespace pe

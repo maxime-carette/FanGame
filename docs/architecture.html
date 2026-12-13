@@ -21,7 +21,8 @@
   <span class="brand">PokémonEmblem</span>
   <a class="current" href="architecture.html">1. Démarrage d'une partie</a>
   <a href="pokemon.html">2. Un pokémon</a>
-  <a href="tour-de-jeu.html">3. Un tour de jeu</a>
+  <a href="tour-de-jeu.html">3. Un tour de combat</a>
+  <a href="cinematique.html">4. Les cinématiques</a>
 </nav>
 
 <main class="page">
@@ -34,11 +35,9 @@
     <div class="arrow">→</div>
     <div class="box"><b>createNewGame</b><span>les 4 pokémon de départ (le roster)</span></div>
     <div class="arrow">→</div>
-    <div class="box"><b>loadStage</b><span>carte, tuiles, ennemis, caméra</span></div>
+    <div class="box"><b>runStage</b> (cinématique)<span>une scène jouée toute seule</span></div>
     <div class="arrow">→</div>
-    <div class="box"><b>stageLoop</b><span>événements / mise à jour / dessin, 60 fois par seconde</span></div>
-    <div class="arrow">→</div>
-    <div class="box"><b>unloadStage</b><span>on détruit le stage, le roster reste</span></div>
+    <div class="box"><b>runStage</b> (combat)<span>jusqu'à la victoire ; défaite → on recommence</span></div>
   </div>
 
   <span class="file-label">src/main.cpp</span>
@@ -48,9 +47,55 @@
 pe::initLibraries(registry, window);
 <span class="k">const auto</span> roster = pe::createNewGame(registry);
 
-pe::loadStage(registry, roster, <span class="s">"res/stage/01/map.json"</span>);
-pe::stageLoop(registry, window);       <span class="c">// tourne tant qu'on est dans le stage</span>
-pe::unloadStage(registry);</pre>
+<span class="c">// En dur en attendant un fichier de scénario : une cinématique, puis un combat.</span>
+<span class="k">if</span> (pe::runStage(registry, window, roster, <span class="s">"res/stage/00_intro/map.json"</span>) == pe::StageChoice::Quit) {
+    <span class="k">return</span> 0;
+}
+<span class="c">// Défaite -> "Recommencer" : le roster est restauré, on relance le même combat.</span>
+<span class="k">while</span> (pe::runStage(registry, window, roster, <span class="s">"res/stage/01/map.json"</span>) == pe::StageChoice::Retry) {
+}</pre>
+  <p><code>runStage</code> enchaîne <code>loadStage</code> → <code>stageLoop</code> → (écran de fin pour un combat) →
+    <code>unloadStage</code>, et renvoie le choix du joueur : <code>Continue</code>, <code>Retry</code> ou <code>Quit</code>.</p>
+
+  <!-- ===================================================================== -->
+  <h2>Deux types de stage</h2>
+  <p>Un stage, c'est un fond de carte et des pokémon. Le champ <code>"type"</code> de son <code>map.json</code> dit
+    comment il se joue :</p>
+  <div class="grid-2">
+    <div class="card">
+      <h3>Combat</h3>
+      Nos règles : machine à états, tours, cases bleues et rouges, attaques, panneaux, clics du joueur. Se termine sur
+      une <b>condition de victoire ou de défaite</b>, puis un écran « Continuer » ou « Recommencer ».
+      <a href="tour-de-jeu.html">→ 3. Un tour de combat</a>
+    </div>
+    <div class="card">
+      <h3>Cinématique</h3>
+      Aucun clic (pour le moment) : un <b>script</b> écrit dans le JSON fait marcher les pokémon, joue des animations,
+      change les expressions, fait des fondus… Se termine quand le script est fini.
+      <a href="cinematique.html">→ 4. Les cinématiques</a>
+    </div>
+  </div>
+
+  <h3>Ce qui est commun, ce qui diffère</h3>
+  <table>
+    <tr><th></th><th>Commun</th><th>Combat</th><th>Cinématique</th></tr>
+    <tr><td>Chargement</td><td>fond + terrain, carte + cases, caméra, instantané du roster</td><td>bonus, spawns, ennemis, conditions de fin</td><td>acteurs, file du script</td></tr>
+    <tr><td>Entrées</td><td>fermer la fenêtre, F1</td><td>clics carte / panneaux, molette</td><td>aucune</td></tr>
+    <tr><td><code>update</code></td><td>marches, animations, fondu</td><td>caméra, phases, souris, flèche, conditions</td><td>la file du script</td></tr>
+    <tr><td>Dessin</td><td>fond, pokémon, fondu</td><td>bonus, portées, flèche, curseur, panneaux</td><td>rien de plus (panneaux vides)</td></tr>
+    <tr><td>Fin</td><td>—</td><td>une condition atteinte</td><td>script terminé</td></tr>
+  </table>
+  <p><b>Une seule boucle</b> (<code>stageLoop</code> dans <code>src/Game.cpp</code>) : chacune de ses trois étapes fait
+    la partie commune, puis appelle celle du type de stage (<code>src/CombatStage.cpp</code> ou
+    <code>src/CinematicStage.cpp</code>). Le script d'une cinématique ne fait rien bouger lui-même : il pose les mêmes
+    composants que le combat (<code>Walking</code>, animations, fondu) et ce sont les systèmes communs qui les font
+    avancer.</p>
+
+  <h3>L'instantané du roster</h3>
+  <p>À chaque <code>loadStage</code>, on copie dans <code>ctx</code> les PV, les PP, l'attaque équipée et l'expression de
+    nos pokémon (<code>RosterSnapshot</code>). On joue sur le <b>vrai</b> roster ; après une défaite, « Recommencer »
+    recopie l'instantané avant de relancer le stage. La copie est de la donnée pure, pas des entités : aucune vue ne la
+    voit, il n'y a jamais deux roster dans le registre.</p>
 
   <div class="note">Tout le jeu tient dans <b>un seul</b> <code>entt::registry</code>. Les pokémon, les attaques, la carte, chaque
     case et la caméra y sont des <b>entités</b> portant des <b>composants</b> (des structs). Ce qui n'est pas une entité
@@ -70,7 +115,11 @@ pe::unloadStage(registry);</pre>
     <tr><td>UiResources</td><td>La police de l'interface (<code>res/font/</code>)</td><td>toute la partie</td></tr>
     <tr><td>Roster</td><td>La liste de nos pokémon</td><td>toute la partie</td></tr>
     <tr><td>CombatRng</td><td>Le tirage au sort des attaques (précision)</td><td>toute la partie</td></tr>
-    <tr><td>StageState</td><td>Phase (joueur / ennemi), tour, victoire / défaite, mode debug</td><td>remis à zéro à chaque stage</td></tr>
+    <tr><td>StageState</td><td>Type de stage, phase (joueur / ennemi), tour, victoire / défaite, mode debug</td><td>remis à zéro à chaque stage</td></tr>
+    <tr><td>ScreenFade</td><td>Le fondu de l'écran vers / depuis le noir</td><td>remis à zéro à chaque stage</td></tr>
+    <tr><td>RosterSnapshot</td><td>La copie du roster pour « Recommencer »</td><td>reprise à chaque stage</td></tr>
+    <tr><td>CombatConditions</td><td>Conditions de victoire / défaite du combat en cours</td><td>lues à chaque combat</td></tr>
+    <tr><td>CinematicScript</td><td>La file de commandes de la cinématique en cours</td><td>lue à chaque cinématique</td></tr>
     <tr><td>StageResources</td><td>L'image de fond du stage</td><td>libérée à la fin du stage</td></tr>
     <tr><td>MouseInfo</td><td>Case et pokémon survolés</td><td>remis à zéro à chaque stage</td></tr>
     <tr><td>LastCombat</td><td>Résultat du dernier échange, pour l'interface</td><td>remis à zéro à chaque stage</td></tr>
@@ -179,15 +228,24 @@ terrain
   </div>
 
   <h3>Ce que fait loadStage, dans l'ordre</h3>
+  <p><b>Commun</b> (<code>src/Game.cpp</code>) :</p>
   <ol>
+    <li><b>Type</b> : lit <code>"type"</code> (<code>combat</code> par défaut, ou <code>cinematic</code>).</li>
+    <li><b>Instantané</b> du roster (pour « Recommencer »).</li>
     <li><b>Terrain</b> : lit le <code>.pmdmap</code> (murs <code>#</code> et eau <code>~</code> = infranchissables).</li>
     <li><b>Fond</b> : charge <code>background.png</code> et vérifie qu'il fait bien largeur×24 par hauteur×24 px.</li>
     <li><b>Carte</b> : crée l'entité carte et <b>une entité par case</b> (150 pour le stage 01).</li>
+  </ol>
+  <p><b>Combat</b> (<code>CombatStage::load</code>) :</p>
+  <ol start="6">
     <li><b>Bonus</b> : marque les cases de <code>bonuses</code> (attaque, attaque spé., défenses, soin).</li>
     <li><b>Nos pokémon</b> : place le roster sur <code>playerSpawns</code>, dans l'ordre.</li>
     <li><b>Ennemis</b> : crée chaque ennemi et le place.</li>
-    <li><b>Caméra</b> : crée l'entité caméra, centrée sur la carte. Phase joueur, tour 1.</li>
+    <li><b>Conditions</b> de victoire et de défaite (<code>"victory"</code>, <code>"defeat"</code>). Phase joueur, tour 1.</li>
   </ol>
+  <p><b>Cinématique</b> (<code>CinematicStage::load</code>) : les <code>actors</code> et la file du <code>script</code>
+    (voir <a href="cinematique.html">4. Les cinématiques</a>).</p>
+  <p>Enfin, pour tous : la <b>caméra</b>, centrée sur la carte.</p>
   <p>Si une donnée est fausse (spawn dans un mur, PNG de mauvaise taille, pokémon inconnu…), tout ce qui a été créé
     est détruit et le jeu affiche l'erreur.</p>
 
@@ -223,38 +281,45 @@ terrain
   <!-- ===================================================================== -->
   <h2><span class="step-no">4</span>stageLoop : la boucle du jeu</h2>
   <p>SFML est une bibliothèque, pas un moteur : il n'y a pas de <code>Update()</code> appelé tout seul comme dans Unity.
-    On écrit la boucle nous-mêmes, découpée en trois temps, tant que la fenêtre est ouverte et le stage en cours.</p>
+    On écrit la boucle nous-mêmes, découpée en trois temps, tant que la fenêtre est ouverte et le stage en cours.
+    Chaque temps fait d'abord la partie <b>commune</b>, puis appelle celle du <b>type de stage</b>.</p>
   <div class="grid-3">
     <div class="card">
       <h3>handleEvents</h3>
-      Fermer la fenêtre, clics gauche / droit, molette (zoom), <code>F1</code> (grille de debug), <code>Échap</code>.
+      Commun : fermer la fenêtre, <code>F1</code> (grille de debug).<br>
+      Combat : clics gauche / droit, molette (zoom), <code>Échap</code>.<br>
+      Cinématique : rien.
     </div>
     <div class="card">
       <h3>update(dt)</h3>
-      <ol style="margin:0;padding-left:18px">
-        <li>caméra (défilement aux bords)</li>
-        <li>animations</li>
-        <li>phases (joueur → ennemi → joueur)</li>
-        <li>survol de la souris</li>
-      </ol>
+      Commun : marches (<code>Walking</code>), animations, fondu.<br>
+      Combat : caméra, arrivées de marche, phases, souris, flèche, conditions de fin.<br>
+      Cinématique : la file du script.
     </div>
     <div class="card">
       <h3>render</h3>
-      <ol style="margin:0;padding-left:18px">
-        <li>fond</li><li>cases bonus</li><li>cases bleues / rouges</li><li>curseur, sélection</li>
-        <li>pokémon</li><li>interface (par-dessus)</li>
-      </ol>
+      Commun : fond, pokémon, fondu.<br>
+      Combat : bonus, cases bleues / rouges, flèche, curseur (sous les pokémon) ; panneaux (par-dessus).
     </div>
   </div>
+  <p>La boucle s'arrête quand <code>StageState::running</code> passe à faux : condition de fin d'un combat, script
+    terminé, ou fenêtre fermée. Pour un combat, <code>showStageResult</code> affiche ensuite « Victoire ! » ou
+    « Défaite… » et attend le clic sur Continuer ou Recommencer.</p>
+  <figure>
+    <img src="apercu_fin_combat.png" alt="Écran de fin de combat">
+    <figcaption>L'écran de fin d'un combat, par-dessus la dernière image du stage.</figcaption>
+  </figure>
   <p><code>dt</code> est le temps écoulé depuis l'image précédente (comme <code>Time.deltaTime</code>) : les animations et
     la caméra avancent à la même vitesse quel que soit le nombre d'images par seconde.</p>
 
   <!-- ===================================================================== -->
   <h2><span class="step-no">5</span>unloadStage : la fin du stage</h2>
   <ul>
-    <li>Détruit toutes les entités <code>StageEntity</code> (carte, cases, ennemis, caméra) et libère le fond.</li>
-    <li>Nos pokémon quittent la carte (<code>tile = null</code>) ; ceux qui étaient KO reviennent avec tous leurs PV.</li>
-    <li>Retire les tags de tour (<code>HasActed</code>, sélection, cible…). Le roster est prêt pour le stage suivant.</li>
+    <li>Propre au type : combat → retire les tags de tour (<code>HasActed</code>, sélection, cible…) et rend leurs PV
+      aux KO ; cinématique → retire <code>ScriptActor</code> et <code>Hidden</code>.</li>
+    <li>Commun : détruit toutes les entités <code>StageEntity</code> (carte, cases, ennemis, figurants, caméra) et libère
+      le fond ; nos pokémon quittent la carte (<code>tile = null</code>) et repassent en Idle, face au bas. Le roster est
+      prêt pour le stage suivant.</li>
   </ul>
 
   <h2>Où sont les fichiers</h2>
@@ -262,7 +327,7 @@ terrain
     <tr><th>Dossier</th><th>Contenu</th></tr>
     <tr><td><code>res/data/</code></td><td><code>pokemon.json</code>, <code>moves.json</code>, <code>new_game.json</code></td></tr>
     <tr><td><code>res/pokemon/XXXX/</code></td><td>portrait (planche d'expressions) et <code>sprite/</code> (animations + <code>AnimData.xml</code>), XXXX = numéro de Pokédex</td></tr>
-    <tr><td><code>res/stage/XX/</code></td><td><code>map.json</code>, <code>background.png</code>, <code>background.pmdmap</code></td></tr>
+    <tr><td><code>res/stage/XX/</code></td><td><code>map.json</code> (avec son <code>"type"</code>), <code>background.png</code>, <code>background.pmdmap</code> ; <code>00_intro</code> = la cinématique d'exemple, <code>01</code> = le combat</td></tr>
     <tr><td><code>res/font/</code></td><td>la police de l'interface</td></tr>
     <tr><td><code>res/tools/MapMaker/</code></td><td>l'éditeur de fonds de carte</td></tr>
     <tr><td><code>src/</code>, <code>include/pe/</code></td><td>le code ; les composants sont dans <code>include/pe/components/</code></td></tr>

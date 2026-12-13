@@ -35,13 +35,10 @@ struct Forecast {
 Forecast forecast(entt::registry& registry, entt::entity attacker, entt::entity move, entt::entity defender);
 
 // Un echange complet : tirage, PP -1, degats, riposte avec l'attaque equipee du defenseur, KO.
-// Met a jour LastCombat et l'issue du stage.
+// Met a jour LastCombat. (La fin du stage est decidee par CombatStage::checkConditions.)
 AttackResult resolve(entt::registry& registry, entt::entity attacker, entt::entity move, entt::entity defender);
 
 // Ennemi : detruit avec ses attaques. Allie : retire de la carte, tag Fainted.
 void knockOut(entt::registry& registry, entt::entity pokemon);
-
-// Plus d'ennemis -> Victoire ; plus d'allies sur la carte -> Defaite.
-void checkOutcome(entt::registry& registry);
 
 } // namespace pe::AttackHelper

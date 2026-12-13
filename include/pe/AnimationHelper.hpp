@@ -13,7 +13,9 @@ const AnimationCatalog* catalogFor(entt::registry& registry, int pokemonId);
 bool has(entt::registry& registry, entt::entity pokemon, AnimId anim);
 
 // Joue une animation depuis sa premiere image. Absente -> Idle.
-void play(entt::registry& registry, entt::entity pokemon, AnimId anim);
+// AnimWait::Yes : le joueur est bloque (InputLock) jusqu'a la fin de l'animation ;
+// ignore pour une animation qui boucle (elle ne finit jamais).
+void play(entt::registry& registry, entt::entity pokemon, AnimId anim, AnimWait wait = AnimWait::No);
 
 // Image courante a dessiner (nullptr si pas de catalogue) : clip + rectangle dans la planche.
 const AnimationClip* currentClip(entt::registry& registry, entt::entity pokemon);

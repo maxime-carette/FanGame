@@ -1,0 +1,36 @@
+#pragma once
+
+#include <SFML/Graphics/RenderTarget.hpp>
+#include <SFML/Graphics/RenderWindow.hpp>
+#include <SFML/Window/Event.hpp>
+#include <entt/entity/registry.hpp>
+#include <nlohmann/json.hpp>
+
+#include <vector>
+
+// Ce qui est propre a un stage de combat. La partie commune (carte, camera, marche, animations,
+// fondu, boucle) est dans Game.cpp, qui appelle ces fonctions quand StageState::type == Combat.
+namespace pe::CombatStage {
+
+// Bonus, nos pokemon sur les spawns, ennemis, conditions de fin, phase joueur tour 1.
+void load(entt::registry& registry, const std::vector<entt::entity>& roster, const nlohmann::json& json);
+
+void handleEvent(entt::registry& registry, sf::RenderWindow& window, const sf::Event& event);
+
+// Camera, arrivees de marche, phases, souris, fleche, conditions de fin.
+void update(entt::registry& registry, sf::RenderWindow& window, float dt);
+
+void renderUnderPokemons(entt::registry& registry, sf::RenderTarget& target); // bonus, portees, fleche, curseur
+void renderOverPokemons(entt::registry& registry, sf::RenderTarget& target);  // panneaux d'interface
+
+// Retire tout ce qui est propre au combat (tags de tour, portees), PV des KO restaures.
+void unload(entt::registry& registry);
+
+// Une marche vient de finir (WalkFinished) : passage a Moved pour les pokemon qui ont une machine a etats.
+void consumeArrivals(entt::registry& registry);
+
+// Verifie les conditions de victoire / defaite du stage (quand rien ne bloque).
+// Condition atteinte : StageState::outcome est pose et la boucle du stage s'arrete.
+void checkConditions(entt::registry& registry);
+
+} // namespace pe::CombatStage

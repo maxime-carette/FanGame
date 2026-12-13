@@ -22,10 +22,10 @@ bool canAttackTarget(entt::registry& registry, entt::entity pokemon, entt::entit
 bool canEnd(entt::registry& registry, entt::entity pokemon);                        // Idle/Moved
 
 // --- Actions (renvoient false / nullopt si interdites) -------------------
-// Lance la marche (Walking + BlocksInput) : la case et l etat changent a l arrivee, dans finishMove.
+// Lance la marche (Walking) : la case change a l arrivee (MovementHelper::finishWalk), l etat dans finishMove.
 bool moveTo(entt::registry& registry, entt::entity pokemon, entt::entity tile);
-// Fin de la marche (appelee par MovementHelper::update) : nouvelle case, Idle -> Moved, portees.
-void finishMove(entt::registry& registry, entt::entity pokemon);
+// Apres une marche de combat (WalkFinished consomme par CombatStage) : Idle -> Moved, originTile, portees.
+void finishMove(entt::registry& registry, entt::entity pokemon, entt::entity from);
 std::optional<AttackResult> attack(entt::registry& registry, entt::entity pokemon, entt::entity target); // -> End
 bool endTurn(entt::registry& registry, entt::entity pokemon);                       // -> End + HasActed
 bool cancelMove(entt::registry& registry, entt::entity pokemon);                    // Moved -> Idle

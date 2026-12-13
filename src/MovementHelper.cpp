@@ -1,6 +1,6 @@
 #include "pe/MovementHelper.hpp"
 
-#include "pe/ActionStateHelper.hpp"
+#include "pe/InputLock.hpp"
 #include "pe/AnimationHelper.hpp"
 #include "pe/MovementRules.hpp"
 #include "pe/RangeHelper.hpp"
@@ -131,7 +131,7 @@ void startWalk(entt::registry& registry, entt::entity pokemon, std::vector<entt:
     walking.position = groundPoint(registry, tile);
     walking.speed = MovementRules::kWalkTilesPerSecond * static_cast<float>(map->tileSize);
     registry.emplace_or_replace<Walking>(pokemon, std::move(walking));
-    registry.emplace_or_replace<BlocksInput>(pokemon); // le joueur attend la fin de la marche
+    InputLock::acquire(registry, pokemon); // le joueur attend la fin de la marche
 
     AnimationHelper::play(registry, pokemon, AnimId::Walk);
     if (auto* animator = registry.try_get<Animator>(pokemon)) {
@@ -164,10 +164,31 @@ void update(entt::registry& registry, float dt)
             arrived.push_back(entity);
         }
     }
-    // Hors de la boucle : finishMove retire Walking.
+    // Hors de la boucle : on retire Walking.
     for (const auto entity : arrived) {
-        ActionStateHelper::finishMove(registry, entity);
+        finishWalk(registry, entity);
     }
+}
+
+void finishWalk(entt::registry& registry, entt::entity pokemon)
+{
+    auto* walking = registry.try_get<Walking>(pokemon);
+    if (!walking) {
+        return;
+    }
+    // Fin commune a tous les stages : le pokemon est sur sa case d'arrivee, en Idle.
+    auto& info = registry.get<PokemonInfo>(pokemon);
+    const entt::entity from = info.tile;
+    info.tile = walking->path.back();
+    registry.remove<Walking>(pokemon);
+    InputLock::release(registry, pokemon);
+
+    AnimationHelper::play(registry, pokemon, AnimId::Idle);
+    if (auto* animator = registry.try_get<Animator>(pokemon)) {
+        animator->speed = 1.f;
+    }
+    // Le type de stage decide de la suite (combat : passage a Moved).
+    registry.emplace_or_replace<WalkFinished>(pokemon, from);
 }
 
 } // namespace pe::MovementHelper

@@ -3,6 +3,9 @@
 #include "pe/AnimationHelper.hpp"
 #include "pe/InputLock.hpp"
 #include "pe/AttackHelper.hpp"
+#include "pe/CinematicStage.hpp"
+#include "pe/CombatStage.hpp"
+#include "pe/FadeHelper.hpp"
 #include "pe/Database.hpp"
 #include "pe/Interface.hpp"
 #include "pe/Game.hpp"
@@ -13,6 +16,8 @@
 #include "pe/PokemonFactory.hpp"
 #include "pe/PortraitHelper.hpp"
 #include "pe/RangeHelper.hpp"
+#include "pe/StageCommon.hpp"
+#include "pe/components/CinematicComponents.hpp"
 #include "pe/components/ActionComponents.hpp"
 #include "pe/components/CombatComponents.hpp"
 #include "pe/components/MapComponents.hpp"
@@ -304,6 +309,7 @@ static void clickCell(entt::registry& r, int x, int y)
 {
     pe::ActionStateHelper::handleClick(r, tileAt(r, x, y));
     pe::MovementHelper::update(r, 10.f);
+    pe::CombatStage::consumeArrivals(r); // passage a Moved (fait par CombatStage::update en jeu)
 }
 
 // Place directement un pokemon (pour preparer une situation de test).
@@ -519,7 +525,8 @@ static void testCombat()
     for (auto enemy : {ratentif3, pokemonAt(r, 7, 3)}) {
         ah::knockOut(r, enemy);
     }
-    ah::checkOutcome(r);
+    pe::AnimationHelper::update(r, 1.f); // la chute d Evoli doit finir avant la fin du stage
+    pe::CombatStage::checkConditions(r);
     CHECK(r.ctx().get<pe::StageState>().outcome == pe::Outcome::Victory);
     CHECK(!pe::ActionStateHelper::inputEnabled(r));
 
@@ -534,7 +541,8 @@ static void testCombat()
     for (auto p : roster) {
         ah::knockOut(r, p);
     }
-    ah::checkOutcome(r);
+    pe::AnimationHelper::update(r, 1.f); // laisser les chutes se terminer
+    pe::CombatStage::checkConditions(r);
     CHECK(r.ctx().get<pe::StageState>().outcome == pe::Outcome::Defeat);
     pe::unloadStage(r);
 }
@@ -737,13 +745,16 @@ static void testAnimations()
     teleport(r, foe, 8, 12);
     pe::AttackHelper::knockOut(r, foe);
     CHECK(r.valid(foe) && pe::InputLock::isLocked(r));
-    // La victoire se calcule des le coup, meme pendant la chute
+    // La victoire attend la fin de la chute (on doit voir le dernier ennemi tomber)
     pe::AttackHelper::knockOut(r, r3);
     pe::AttackHelper::knockOut(r, r5);
-    pe::AttackHelper::checkOutcome(r);
-    CHECK(r.ctx().get<pe::StageState>().outcome == pe::Outcome::Victory);
+    pe::CombatStage::checkConditions(r);
+    CHECK(r.ctx().get<pe::StageState>().outcome == pe::Outcome::None);
     anim::update(r, 1.f);
     CHECK(!r.valid(foe) && !pe::InputLock::isLocked(r));
+    pe::CombatStage::checkConditions(r);
+    CHECK(r.ctx().get<pe::StageState>().outcome == pe::Outcome::Victory);
+    CHECK(!r.ctx().get<pe::StageState>().running); // on sort de la boucle du stage
 
     pe::unloadStage(r);
 }
@@ -828,6 +839,7 @@ static void testMovement()
     mv::update(r, 0.40f);                                                  // 0,45 s : pas encore arrive
     CHECK(r.all_of<pe::Walking>(ouisti));
     mv::update(r, 0.06f);                                                  // 0,51 s : arrive
+    pe::CombatStage::consumeArrivals(r);                                   // WalkFinished -> Moved
     CHECK(!r.all_of<pe::Walking>(ouisti) && !pe::InputLock::isLocked(r));
     CHECK(r.get<pe::PokemonInfo>(ouisti).tile == tileAt(r, 5, 8));
     CHECK(ash::stateOf(r, ouisti) == pe::ActionState::Moved);
@@ -870,6 +882,195 @@ static void testMovement()
     pe::unloadStage(r2);
 }
 
+// Une image de la boucle commune + la partie cinematique (sans fenetre).
+static void cinematicFrame(entt::registry& r, float dt)
+{
+    pe::MovementHelper::update(r, dt);
+    pe::AnimationHelper::update(r, dt);
+    pe::FadeHelper::update(r, dt);
+    pe::CinematicStage::update(r, dt);
+}
+
+// Ecrit un map.json de combat derive du stage 01, avec des champs remplaces.
+static fs::path writeCombatVariant(const fs::path& tmp, const std::string& name, const nlohmann::json& patch)
+{
+    auto json = pe::StageCommon::readJson("res/stage/01/map.json");
+    json["background"] = fs::absolute("res/stage/01/background.png").generic_string();
+    json["terrain"] = fs::absolute("res/stage/01/background.pmdmap").generic_string();
+    for (const auto& [key, value] : patch.items()) {
+        json[key] = value;
+    }
+    const auto path = tmp / name;
+    std::ofstream(path) << json.dump(2);
+    return path;
+}
+
+static void testStages(const fs::path& tmp)
+{
+    std::cout << "Stages : cinematique, conditions, instantane\n";
+    using pe::Expression;
+
+    {   // --- Cinematique : chargement ---
+        entt::registry r;
+        pe::initData(r);
+        const auto roster = pe::createNewGame(r);
+        const auto evoli = roster[0], gobou = roster[1], ouisti = roster[2];
+        pe::loadStage(r, roster, "res/stage/00_intro/map.json");
+        auto& state = r.ctx().get<pe::StageState>();
+        CHECK(state.type == pe::StageType::Cinematic && state.running);
+        CHECK(r.get<pe::PokemonInfo>(evoli).tile == tileAt(r, 3, 13));
+        CHECK(r.get<pe::ScriptActor>(evoli).id == "evoli");
+        CHECK(r.get<pe::Animator>(evoli).facing == pe::Direction::Up);
+        CHECK(r.get<pe::PokemonInfo>(gobou).tile == entt::null);   // roster non cite : hors carte
+        CHECK(!r.all_of<pe::ScriptActor>(gobou));
+        entt::entity chef = entt::null;
+        for (auto [e, actor] : r.view<pe::ScriptActor>().each()) {
+            if (actor.id == "chef") {
+                chef = e;
+            }
+        }
+        CHECK(chef != entt::null && r.all_of<pe::Hidden>(chef) && r.all_of<pe::StageEntity>(chef));
+        CHECK(r.view<pe::ActionStateMachine>().empty());             // pas de regles de combat
+
+        // --- La file du script ---
+        cinematicFrame(r, 1.f / 60.f);
+        CHECK(pe::FadeHelper::isFading(r) && r.ctx().get<pe::ScreenFade>().alpha > 0.9f); // fadeIn demarre
+        CHECK(!r.all_of<pe::Walking>(evoli));                         // bloque par le fondu
+        bool bothWalking = false;
+        float time = 0.f;
+        while (state.running && time < 20.f) {
+            cinematicFrame(r, 1.f / 60.f);
+            time += 1.f / 60.f;
+            bothWalking = bothWalking || (r.all_of<pe::Walking>(evoli) && r.all_of<pe::Walking>(ouisti));
+        }
+        CHECK(!state.running);                                        // script termine -> fin du stage
+        CHECK(bothWalking);                                           // "wait": false : marches en parallele
+        CHECK(time > 3.f && time < 6.f);
+        CHECK(r.get<pe::PokemonInfo>(evoli).tile == tileAt(r, 4, 9));
+        CHECK(r.get<pe::PokemonInfo>(ouisti).tile == tileAt(r, 5, 9));
+        CHECK(r.get<pe::Animator>(ouisti).facing == pe::Direction::Up);
+        CHECK(!r.all_of<pe::Hidden>(chef));
+        CHECK(r.get<pe::PokemonPortrait>(ouisti).current == Expression::Determined);
+        CHECK(r.ctx().get<pe::ScreenFade>().alpha > 0.99f);           // fadeOut termine
+        CHECK(r.view<pe::WalkFinished>().empty() && r.view<pe::ActionStateMachine>().empty());
+
+        // --- Dechargement ---
+        pe::unloadStage(r);
+        CHECK(!r.valid(chef));                                        // figurant detruit
+        CHECK(r.view<pe::ScriptActor>().empty() && r.view<pe::Hidden>().empty());
+        CHECK(r.get<pe::PokemonInfo>(evoli).tile == entt::null);
+        CHECK(r.get<pe::Animator>(evoli).facing == pe::Direction::Down);
+
+        // Un combat apres la cinematique fonctionne normalement
+        pe::loadStage(r, roster, "res/stage/01/map.json");
+        CHECK(r.ctx().get<pe::StageState>().type == pe::StageType::Combat);
+        CHECK(r.ctx().get<pe::ScreenFade>().alpha == 0.f);
+        CHECK(r.view<pe::ActionStateMachine>().size() == 4);
+        pe::unloadStage(r);
+    }
+
+    {   // --- Erreurs de script ---
+        entt::registry r;
+        pe::initData(r);
+        const auto roster = pe::createNewGame(r);
+        auto base = pe::StageCommon::readJson("res/stage/00_intro/map.json");
+        base["background"] = fs::absolute("res/stage/01/background.png").generic_string();
+        base["terrain"] = fs::absolute("res/stage/01/background.pmdmap").generic_string();
+        auto unknownActor = base;
+        unknownActor["script"] = nlohmann::json::array({{{"do", "hide"}, {"actor", "personne"}}});
+        std::ofstream(tmp / "actor.json") << unknownActor.dump();
+        CHECK(throws([&] { pe::loadStage(r, roster, tmp / "actor.json"); }));
+        auto unknownCommand = base;
+        unknownCommand["script"] = nlohmann::json::array({{{"do", "danser"}}});
+        std::ofstream(tmp / "command.json") << unknownCommand.dump();
+        CHECK(throws([&] { pe::loadStage(r, roster, tmp / "command.json"); }));
+        CHECK(r.view<pe::MapInfo>().empty() && r.view<pe::ScriptActor>().empty()); // rien ne reste
+    }
+
+    entt::registry r;
+    std::vector<entt::entity> roster;
+    startStage(r, roster);
+    const auto gobou = roster[1], ouisti = roster[2];
+
+    {   // --- Verrou compte ---
+        pe::InputLock::acquire(r, gobou);
+        pe::InputLock::acquire(r, gobou);
+        pe::InputLock::release(r, gobou);
+        CHECK(pe::InputLock::isLocked(r));
+        pe::InputLock::release(r, gobou);
+        CHECK(!pe::InputLock::isLocked(r));
+
+        // Marche + un autre verrou (ex. un futur dialogue) sur la meme entite : la fin de la
+        // marche ne libere que son propre verrou.
+        pe::MovementHelper::startWalk(r, gobou, {tileAt(r, 4, 12)});
+        pe::InputLock::acquire(r, gobou);
+        pe::MovementHelper::update(r, 1.f);                           // la marche finit
+        CHECK(!r.all_of<pe::Walking>(gobou) && pe::InputLock::isLocked(r));
+        pe::InputLock::release(r, gobou);
+    }
+    pe::AnimationHelper::update(r, 1.f);
+    pe::CombatStage::consumeArrivals(r);
+    CHECK(!pe::InputLock::isLocked(r));
+
+    {   // --- AnimWait ---
+        pe::AnimationHelper::play(r, ouisti, pe::AnimId::Hop);       // No par defaut
+        CHECK(!pe::InputLock::isLocked(r));
+        pe::AnimationHelper::play(r, ouisti, pe::AnimId::Hop, pe::AnimWait::Yes);
+        CHECK(pe::InputLock::isLocked(r) && !pe::ActionStateHelper::inputEnabled(r));
+        pe::AnimationHelper::update(r, 0.2f);
+        CHECK(pe::InputLock::isLocked(r));
+        pe::AnimationHelper::update(r, 0.3f);                         // Hop = 0,4 s
+        CHECK(!pe::InputLock::isLocked(r));
+        pe::AnimationHelper::play(r, ouisti, pe::AnimId::Idle, pe::AnimWait::Yes); // boucle : jamais bloquante
+        CHECK(!pe::InputLock::isLocked(r));
+    }
+
+    {   // --- Instantane du roster ---
+        auto& stats = r.get<pe::PokemonStats>(gobou);
+        auto& pool = r.get<pe::PokemonMovePool>(gobou);
+        const int hp = stats.hp;
+        const int pp = r.get<pe::MoveInfo>(pool.moves[0]).pp;
+        stats.hp = 3;
+        r.get<pe::MoveInfo>(pool.moves[0]).pp = 1;
+        pool.equipped = 1;
+        pe::restoreRosterSnapshot(r);
+        CHECK(stats.hp == hp && r.get<pe::MoveInfo>(pool.moves[0]).pp == pp && pool.equipped == 0);
+    }
+    pe::unloadStage(r);
+
+    {   // --- Conditions : survivre 1 tour ---
+        const auto path = writeCombatVariant(tmp, "survive.json", {{"victory", {{"type", "surviveTurns"}, {"turns", 1}}}});
+        pe::loadStage(r, roster, path);
+        pe::CombatStage::checkConditions(r);
+        CHECK(r.ctx().get<pe::StageState>().outcome == pe::Outcome::None);
+        for (auto p : roster) {
+            pe::ActionStateHelper::endTurn(r, p);
+        }
+        pe::PhaseHelper::update(r);                                   // phase ennemie
+        pe::PhaseHelper::update(r);                                   // tour 2
+        pe::CombatStage::checkConditions(r);
+        CHECK(r.ctx().get<pe::StageState>().outcome == pe::Outcome::Victory);
+        pe::unloadStage(r);
+    }
+    {   // --- Conditions : Ouisticram doit survivre ---
+        const auto path = writeCombatVariant(tmp, "protect.json", {{"defeat", {{"type", "allyKo"}, {"pokemonId", 390}}}});
+        pe::loadStage(r, roster, path);
+        pe::AttackHelper::knockOut(r, roster[0]);                     // un autre allie KO : pas de defaite
+        pe::AnimationHelper::update(r, 1.f);
+        pe::CombatStage::checkConditions(r);
+        CHECK(r.ctx().get<pe::StageState>().outcome == pe::Outcome::None);
+        pe::AttackHelper::knockOut(r, ouisti);
+        pe::CombatStage::checkConditions(r);                          // pendant la chute : on attend
+        CHECK(r.ctx().get<pe::StageState>().outcome == pe::Outcome::None);
+        pe::AnimationHelper::update(r, 1.f);
+        pe::CombatStage::checkConditions(r);
+        CHECK(r.ctx().get<pe::StageState>().outcome == pe::Outcome::Defeat);
+        CHECK(!r.ctx().get<pe::StageState>().running);
+        pe::unloadStage(r);
+        CHECK(r.get<pe::PokemonStats>(ouisti).hp == r.get<pe::PokemonStats>(ouisti).maxHp);
+    }
+}
+
 int main()
 {
     std::cout << std::unitbuf;
@@ -889,6 +1090,7 @@ int main()
         testPortraits();
         testAnimations();
         testMovement();
+        testStages(tmp);
     } catch (const std::exception& e) {
         std::cerr << "Exception inattendue : " << e.what() << '\n';
         ++g_failures;

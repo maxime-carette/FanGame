@@ -5,20 +5,28 @@ Le plan de conception est dans [docs/PLAN.md](docs/PLAN.md).
 
 ## Documentation
 
-Trois pages HTML à ouvrir dans un navigateur (elles utilisent les images de `res/`) :
+Quatre pages HTML à ouvrir dans un navigateur (elles utilisent les images de `res/`) :
 
-- [docs/architecture.html](docs/architecture.html) — démarrage d'une partie : base de données, roster, chargement d'un stage, boucle du jeu.
-- [docs/pokemon.html](docs/pokemon.html) — un pokémon et ses composants, avec Évoli qui réagit à chaque section.
-- [docs/tour-de-jeu.html](docs/tour-de-jeu.html) — un tour de jeu : machine à états, portées, combat, KO, phases.
+- [docs/architecture.html](docs/architecture.html) — démarrage d'une partie : les deux types de stage, base de données, roster, chargement, boucle du jeu.
+- [docs/pokemon.html](docs/pokemon.html) — un pokémon et ses composants selon le type de stage, avec Évoli qui réagit à chaque section.
+- [docs/tour-de-jeu.html](docs/tour-de-jeu.html) — un tour de combat : machine à états, portées, combat, KO, phases, conditions de fin.
+- [docs/cinematique.html](docs/cinematique.html) — les stages cinématiques : JSON, acteurs, commandes, file du script.
 
 ## Compiler
 
-CMake télécharge les dépendances au premier configure.
+CMake télécharge les dépendances au premier configure. La configuration est dans `CMakePresets.json` : générateur Visual Studio (MSBuild), tout va dans `build/`.
 
 ```powershell
-cmake -S . -B build
-cmake --build build --config Debug
+cmake --preset msvc
 ```
+
+```powershell
+cmake --build --preset debug
+```
+
+**Dans Visual Studio** : ouvre le dossier du projet, choisis la configuration « Visual Studio (MSBuild) » dans la liste en haut, puis `PokemonEmblem.exe` comme élément de démarrage. Visual Studio et la ligne de commande partagent le même dossier `build/`.
+
+Pourquoi MSBuild et pas Ninja (le choix par défaut de Visual Studio, dans `out/`) : avec le compilateur en français, Ninja ne voit pas les en-têtes inclus. Modifier un `.hpp` ne recompile alors pas les `.cpp` qui l'incluent, et l'exécutable mélange d'anciennes et de nouvelles versions des structures (plantages du type « Stack around the variable ... was corrupted »).
 
 Si le téléchargement échoue avec `SSL certificate problem: unable to get local issuer certificate`, demande à git d'utiliser les certificats Windows, uniquement pour cette console :
 
@@ -32,6 +40,8 @@ $env:GIT_CONFIG_COUNT="1"; $env:GIT_CONFIG_KEY_0="http.sslBackend"; $env:GIT_CON
 .\build\Debug\PokemonEmblem.exe
 ```
 
+Le jeu commence par une courte cinématique (stage `res/stage/00_intro`), qui se joue toute seule, puis enchaîne sur le combat du stage 01.
+
 - Clic gauche sur un de tes pokémon (ombre bleue) : il est sélectionné (panneau gauche). Bleu = déplacement, rouge = portée de l'attaque équipée.
 - Clic sur une attaque dans le panneau gauche : elle devient l'attaque équipée (utilisée aussi pour riposter).
 - Clic sur une case bleue : il s'y déplace (il peut encore attaquer). Clic droit : annuler le déplacement.
@@ -39,7 +49,7 @@ $env:GIT_CONFIG_COUNT="1"; $env:GIT_CONFIG_KEY_0="http.sslBackend"; $env:GIT_CON
   2e clic (ou bouton Attaquer) : attaque. Clic droit : retirer la cible.
 - Clic sur ton pokémon sélectionné : il passe son tour (grisé).
 - Quand tes pokémon ont tous joué : phase ennemie (les ennemis ne font rien pour l'instant), puis tour suivant.
-- Tous les ennemis KO : victoire. Tous tes pokémon KO : défaite.
+- Tous les ennemis KO : victoire, puis bouton Continuer. Tous tes pokémon KO : défaite, puis bouton Recommencer (le combat repart dans l'état du début).
 - Mets une police `.ttf` ou `.otf` dans `res/font/` pour afficher le texte des panneaux.
 - Souris au bord de la zone de carte : la caméra défile. Molette : zoom.
 - F1 : grille + murs/eau du terrain par-dessus le fond.

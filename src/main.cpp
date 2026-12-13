@@ -21,9 +21,13 @@ int main(int /*argc*/, char** argv)
         pe::initLibraries(registry, window);
         const auto roster = pe::createNewGame(registry);
 
-        pe::loadStage(registry, roster, "res/stage/01/map.json");
-        pe::stageLoop(registry, window);
-        pe::unloadStage(registry);
+        // En dur en attendant un fichier de scenario : une cinematique, puis un combat.
+        if (pe::runStage(registry, window, roster, "res/stage/00_intro/map.json") == pe::StageChoice::Quit) {
+            return 0;
+        }
+        // Defaite -> "Recommencer" : le roster est restaure, on relance le meme combat.
+        while (pe::runStage(registry, window, roster, "res/stage/01/map.json") == pe::StageChoice::Retry) {
+        }
     } catch (const std::exception& e) {
         std::cerr << "Erreur : " << e.what() << '\n';
         return 1;

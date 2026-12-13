@@ -759,3 +759,175 @@ namespace pe::MovementHelper {
    - `PhaseHelper::update` ne passe pas en phase ennemie pendant la marche du dernier allié.
 2. Rendu hors écran : flèche en L vers une case bleue ; pokémon à mi-chemin entre deux cases en Walk de profil.
 3. En jeu : sélectionner Ouisticram, promener la souris sur les cases bleues (la flèche suit), cliquer : il marche en tournant aux angles, puis on peut attaquer ou passer ; clic droit le ramène.
+
+
+---
+
+# Étape 6 — Deux types de stage : combat et cinématique
+
+## Contexte
+Un stage = un fond de carte + des pokémon. Jusqu'ici il n'existait que le **combat** (règles, machine à états, tours, interface, clics). On ajoute la **cinématique** : aucun clic du joueur (pour le moment), le JSON du stage contient un **script** (déplacements, animations, expressions, fondus, attentes) que le jeu lit et joue, puis le stage se termine tout seul. Exemple : une scène avant un combat.
+
+Choix validés : pas encore de fichier de scénario, **`main()` enchaîne en dur une cinématique puis un combat** ; à la fin d'un combat on **sort de la boucle du stage** et on affiche Victoire / Défaite en attendant le choix du joueur (continuer / recommencer) ; chaque combat a **ses propres conditions** de victoire et de défaite ; pendant une cinématique, le joueur ne peut rien faire **pour le moment** ; les **dialogues viendront ensuite** (commande `say` dans le même moteur de script).
+
+Prérequis : commiter l'étape 5 (déplacement) avant de commencer.
+
+## Ce qu'on mutualise, ce qui diffère
+| | Commun | Combat | Cinématique |
+|---|---|---|---|
+| Chargement | fond + `.pmdmap`, carte + cases, caméra, placement des pokémon, **instantané du roster** | bonus, spawns, ennemis, conditions, phase joueur tour 1 | `actors`, file du script |
+| Entrées | fermer la fenêtre, F1 | clics carte / panneaux, clic droit, molette | aucune (pour le moment) |
+| `update(dt)` | caméra, marches, animations, fondu | phases, souris, flèche, arrivées de marche, **conditions** | **file du script** |
+| Dessin | fond, pokémon, fondu | bonus, bleu / rouge, flèche, curseur, panneaux | rien de plus : **même mise en page, panneaux non dessinés** |
+| Fin de boucle | — | une condition atteinte | file vide |
+| Déchargement | `StageEntity` détruits, roster hors carte, tags de stage retirés | PV des KO | `ScriptActor`, `Hidden` |
+
+**Une seule boucle** `stageLoop` : `handleEvents / update / render`, chaque étape fait le commun puis appelle la partie du type (`switch` sur `StageState::type`).
+
+## Comment tout s'imbrique dans la boucle
+```
+update(dt)
+  commun : CameraHelper::update      MovementHelper::update (Walking)
+           AnimationHelper::update   FadeHelper::update (ScreenFade)
+  switch (type)
+    Combat     -> CombatStage::update     : arrivées de marche, phases, souris, flèche, conditions
+    Cinematic  -> CinematicStage::update  : file du script
+```
+**Le script ne fait rien bouger lui-même.** Une commande ne fait que **poser les mêmes composants** que le combat utilise : `walk` → `MovementHelper::startWalk` (pose `Walking`), `anim` → `AnimationHelper::play`, `fadeOut` → `ScreenFade`. Ce sont les systèmes communs (étape « commun » ci-dessus) qui les font avancer, en combat comme en cinématique. Le script se contente ensuite de **regarder** si c'est fini (plus de `Walking`, animation `finished`, fondu terminé).
+
+## Organisation du code
+- `StageState` gagne `enum class StageType { Combat, Cinematic } type` (champ `"type"` de `map.json`, `"combat"` par défaut).
+- `src/Game.cpp` : le commun (`loadStage`, `stageLoop`, `unloadStage`, `runStage`).
+- `src/CombatStage.cpp` (`pe::CombatStage` : `load`, `handleEvent`, `update`, `render`, `unload`) : le code combat actuel **déplacé**, pas réécrit.
+- `src/CinematicStage.cpp` (`pe::CinematicStage`, même découpage) : le moteur de script.
+
+## Les composants du roster selon le stage
+- **Combat** — entrée : `tile` (spawn), Idle. Pendant : `ActionStateMachine`, `Selected`, `Targeted`, `HasActed`, `PathPreview`, `Walking`, `Fainting`, `Fainted`, `BlocksInput`. Sortie : tout est retiré.
+- **Cinématique** — entrée : seuls les membres cités dans `actors` reçoivent `tile` et `ScriptActor { id }`. Pendant : `Walking`, `Hidden`. Sortie : `ScriptActor`, `Hidden`, `Walking` retirés.
+- **Commun à la sortie** : `tile = null`, Idle face au bas, `StageEntity` détruits (figurants compris).
+```cpp
+struct ScriptActor { std::string id; };   // nom de l'acteur dans le script (CinematicComponents.hpp)
+struct Hidden {};                          // pas dessiné
+```
+
+## La fin de marche, sans drapeau
+Aujourd'hui `MovementHelper` appelle `ActionStateHelper::finishMove`, donc la marche dépend du combat. Plutôt qu'un booléen « marche de combat » dans `Walking`, on passe par un **composant événement** :
+- à l'arrivée, `MovementHelper` fait la **fin commune** (case = arrivée, Idle, retire `Walking`, libère son verrou) et pose **`WalkFinished { entt::entity from; }`** (la case de départ) ;
+- **`CombatStage::update`** consomme `view<WalkFinished, ActionStateMachine>` → `ActionStateHelper::finishMove` (état Moved, `originTile = from`, portées rouges), puis retire `WalkFinished` ;
+- la cinématique n'a pas de machine à états : elle retire simplement les `WalkFinished`.
+`MovementHelper` ne connaît plus du tout le combat.
+`RangeHelper::pathBetween(registry, from, to)` : plus court chemin sans limite de points de mouvement, sans gêne des autres pokémon (chorégraphie) ; murs et eau infranchissables. Utilisé par `walk`.
+
+## Blocage : un verrou compté
+Une même entité peut bloquer pour plusieurs raisons en même temps (elle marche **et** joue une animation bloquante). `BlocksInput` devient un compteur, manipulé uniquement par `InputLock` :
+```cpp
+struct BlocksInput { int count = 0; };
+namespace pe::InputLock {
+  void acquire(entt::registry&, entt::entity);   // count++ (pose le composant si besoin)
+  void release(entt::registry&, entt::entity);   // count-- ; retiré à 0
+  bool isLocked(entt::registry&);                // inchangé : au moins un BlocksInput
+}
+```
+`Walking`, `Fainting` et les animations bloquantes utilisent `acquire` / `release` (plus de `emplace` / `remove` directs).
+
+## Animations : attendre la fin ou non
+Toute animation peut être jouée **bloquante** ou non :
+```cpp
+enum class AnimWait { No, Yes };
+void AnimationHelper::play(registry, pokemon, AnimId, AnimWait wait = AnimWait::No);
+```
+- `Yes` : `InputLock::acquire` au lancement ; à la fin d'une animation non bouclée, `AnimationHelper::update` fait `release`. `Animator` retient `blocking`.
+- Combat : Hop à la sélection = `No` ; Faint au KO = `Yes` ; plus tard une attaque en scène = `Yes`.
+- Cinématique : la commande `anim` a son option `"wait"` (le **script** attend la fin ou passe à la suite) ; c'est indépendant du blocage des clics, qui n'existent pas en cinématique.
+
+## Le JSON et la file du script
+Exemple livré, `res/stage/00_intro/map.json` (réutilise le fond du stage 01) :
+```json
+{
+  "type": "cinematic",
+  "background": "../01/background.png", "terrain": "../01/background.pmdmap",
+  "actors": [
+    { "id": "evoli",  "roster": 133, "x": 3, "y": 13 },
+    { "id": "ouisti", "roster": 390, "x": 6, "y": 13 },
+    { "id": "chef",   "pokemonId": 504, "level": 5, "x": 5, "y": 2, "hidden": true }
+  ],
+  "script": [
+    { "do": "fadeIn", "seconds": 1.0 },
+    { "do": "walk", "actor": "evoli",  "to": [4, 9], "wait": false },
+    { "do": "walk", "actor": "ouisti", "to": [5, 9] },
+    { "do": "waitAll" },
+    { "do": "face", "actor": "evoli", "direction": "up" },
+    { "do": "face", "actor": "ouisti", "direction": "up" },
+    { "do": "show", "actor": "chef" },
+    { "do": "anim", "actor": "chef", "name": "hop" },
+    { "do": "expression", "actor": "ouisti", "name": "determined" },
+    { "do": "anim", "actor": "ouisti", "name": "hop", "wait": false },
+    { "do": "wait", "seconds": 0.8 },
+    { "do": "fadeOut", "seconds": 1.0 }
+  ]
+}
+```
+- `actors` : `"roster": id` = un membre du roster (n° de Pokédex) ; `"pokemonId"` + `"level"` = un figurant (`StageEntity`). `facing`, `hidden` optionnels.
+- Commandes : `wait`, `waitAll`, `walk` (`to`), `face`, `anim` (`idle` / `walk` / `hop` / `faint`), `expression`, `show`, `hide`, `fadeIn`, `fadeOut`. `"wait"` vrai par défaut.
+- Chargement refusé si acteur inconnu, commande inconnue, case hors carte, membre du roster absent.
+
+**Qui gère la file : `CinematicStage::update`**, en ctx :
+```cpp
+struct ScriptCommand { /* do, actor, to, seconds, name, direction, wait */ };
+struct RunningCommand { ScriptCommand command; float elapsed; };
+struct CinematicScript {
+  std::deque<ScriptCommand> pending;    // la file, lue du JSON
+  std::vector<RunningCommand> running;  // commandes démarrées, pas encore finies
+};
+```
+À chaque image :
+1. **nettoyer** : retirer de `running` celles qui sont finies (`isDone` : délai écoulé, plus de `Walking`, animation `finished`, fondu fini) ;
+2. **avancer** : tant que la file n'est pas vide et qu'aucune commande de `running` n'est **bloquante** : `pop_front`, `start` (pose les composants), et la mettre dans `running` (une commande instantanée comme `face` / `show` / `expression` est finie tout de suite). `waitAll` = attendre que `running` soit vide ;
+3. **finir** : file vide et `running` vide → `StageState::running = false`.
+
+## Conditions de victoire / défaite (combat)
+Par stage, dans `map.json` (valeurs par défaut si absent) :
+```json
+"victory": { "type": "defeatAll" },               // ou { "type": "surviveTurns", "turns": 5 }
+"defeat":  { "type": "allAlliesKo" }              // ou { "type": "allyKo", "pokemonId": 390 }
+```
+- Stockées en ctx (`CombatConditions`), remplacent le calcul en dur de `AttackHelper::checkOutcome`.
+- **Vérifiées à chaque image** dans `CombatStage::update`, **quand rien ne bloque** (`!InputLock::isLocked`) : un KO doit être vu tomber avant d'arrêter le stage, et « survivre N tours » est vu dès le changement de tour. C'est une poignée de comparaisons : vérifier à chaque image coûte rien et ne rate aucun moment, contrairement à « seulement en début de tour » (un KO en milieu de tour attendrait).
+- Défaite prioritaire si les deux arrivent en même temps.
+- Condition atteinte → `outcome` posé, `running = false` : on **sort de la boucle**.
+
+## Fin de combat et écran de résultat
+- Après `stageLoop`, si c'est un combat : **`showStageResult(registry, window, outcome)`**, une petite boucle à part qui dessine la dernière image du stage assombrie + « Victoire ! » ou « Défaite… » et un bouton **Continuer** (victoire) ou **Recommencer** (défaite), et attend le clic. Elle renvoie le choix.
+- **Instantané du roster** (`RosterSnapshot` en ctx) pris au **chargement de chaque stage** (combat ou cinématique) : PV, PP, attaque équipée, expression. Recommencer → restauration avant de recharger.
+  - C'est l'idée « jouer sur une copie du roster » **dans l'autre sens** : on joue sur le **vrai** roster et on garde la copie de côté ; victoire → on jette la copie (le roster est déjà à jour) ; défaite → on recopie la copie dans le roster.
+  - La copie est de la **donnée pure** dans `registry.ctx()` (une liste `{ entité, PokemonStats, PP de chaque attaque, attaque équipée, expression }`), **pas des entités** : aucune vue ne la voit, il n'y a jamais deux roster dans le registre, et rien à fusionner après une victoire.
+  - Copier les entités elles-mêmes obligerait au contraire à exclure les copies de toutes les vues (`PokemonInfo`, `Playable`…) et à réassocier les attaques à la fin.
+- `main.cpp`, en dur en attendant un scénario :
+```cpp
+runStage(registry, window, roster, "res/stage/00_intro/map.json");          // cinématique
+while (window.isOpen()) {
+  const auto outcome = runStage(registry, window, roster, "res/stage/01/map.json"); // combat
+  const auto choice = showStageResult(registry, window, outcome);
+  if (choice == Choice::Retry) { restoreRosterSnapshot(registry); continue; }
+  break;                                                                        // Continuer
+}
+```
+`runStage` = `loadStage` + `stageLoop` + `unloadStage`.
+
+## Fichiers
+- nouveaux : `CombatStage.hpp/.cpp`, `CinematicStage.hpp/.cpp`, `FadeHelper.hpp/.cpp`, `components/CinematicComponents.hpp`, `res/stage/00_intro/map.json`
+- docs : `docs/architecture.html` (**1** : il y a deux types de stage, ce qui est commun, l'enchaînement dans `main`), `docs/pokemon.html` (**2** : les composants d'un pokémon **selon le type de stage** — ce qui est toujours là, ce qui n'existe qu'en combat, ce qui n'existe qu'en cinématique), `docs/tour-de-jeu.html` (**3** : un tour d'un **stage de combat**, conditions de victoire / défaite et écran de résultat), nouveau `docs/cinematique.html` (**4** : les stages cinématiques, le JSON, la file du script, chaque commande, `wait`), barre de navigation à 4 entrées
+- `Game.hpp/.cpp` (commun, `runStage`, `showStageResult`, snapshot), `main.cpp`, `StageComponents.hpp` (`StageType`, `ScreenFade`, `RosterSnapshot`, `CombatConditions`, `BlocksInput` compteur), `InputLock` (`acquire` / `release`), `MovementComponents.hpp` + `MovementHelper.cpp` (`WalkFinished`, fin commune), `ActionStateHelper.cpp` (`finishMove(pokemon, from)`), `AnimationHelper` + `AnimationComponents.hpp` (`AnimWait`, `blocking`), `AttackHelper.cpp` (`knockOut` via `acquire`, plus de `checkOutcome` en dur), `PhaseHelper.cpp`, `RangeHelper` (`pathBetween`), `Renderer.cpp` (`Hidden`, fondu), `Interface.cpp` (panneaux seulement en combat), `CMakeLists.txt`, `tests/tests.cpp`, `docs/PLAN.md`
+
+## Vérification
+1. Tests :
+   - cinématique : chargement (acteurs, roster cité → `ScriptActor`, roster non cité hors carte, figurant, `hidden`) ; erreurs (acteur / commande inconnus) ;
+   - file : `walk` bloquant / non bloquant + `waitAll`, `anim` avec et sans `wait`, `face`, `expression`, `show` / `hide`, `fadeIn` / `fadeOut` (alpha), fin → `running == false` ;
+   - marche : en cinématique, pas de passage à Moved (`WalkFinished` simplement retiré) ; en combat, toujours Moved avec `originTile` correct ;
+   - verrou compté : marche + animation bloquante sur la même entité → toujours verrouillé tant que l'une des deux dure ;
+   - `play(..., AnimWait::Yes)` bloque jusqu'à la fin ; Hop ne bloque pas ;
+   - conditions : `defeatAll`, `surviveTurns`, `allAlliesKo`, `allyKo` ; pas de fin tant qu'une chute bloque ; la boucle s'arrête ;
+   - instantané : restauré après une défaite (PV, PP, attaque équipée) ;
+   - tous les tests existants passent toujours.
+2. Rendu hors écran : la cinématique à mi-fondu (panneaux vides), l'écran de résultat.
+3. En jeu : la cinématique se joue seule, puis le combat ; gagner → écran Victoire → Continuer ; perdre → écran Défaite → Recommencer relance le combat dans l'état du début.

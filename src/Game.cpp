@@ -1,21 +1,26 @@
+// Partie commune a tous les stages. Ce qui est propre a un type de stage est dans
+// CombatStage.cpp et CinematicStage.cpp, appeles selon StageState::type.
 #include "pe/Game.hpp"
 
-#include "pe/ActionStateHelper.hpp"
 #include "pe/AnimationHelper.hpp"
 #include "pe/CameraHelper.hpp"
+#include "pe/CinematicStage.hpp"
+#include "pe/CombatStage.hpp"
 #include "pe/Database.hpp"
+#include "pe/FadeHelper.hpp"
+#include "pe/Interface.hpp"
 #include "pe/MapLoader.hpp"
-#include "pe/MouseHelper.hpp"
 #include "pe/MovementHelper.hpp"
-#include "pe/PhaseHelper.hpp"
 #include "pe/PokemonFactory.hpp"
 #include "pe/PortraitHelper.hpp"
-#include "pe/RangeHelper.hpp"
 #include "pe/Renderer.hpp"
 #include "pe/Resources.hpp"
-#include "pe/components/ActionComponents.hpp"
+#include "pe/StageCommon.hpp"
+#include "pe/components/AnimationComponents.hpp"
+#include "pe/components/CinematicComponents.hpp"
 #include "pe/components/CombatComponents.hpp"
 #include "pe/components/MapComponents.hpp"
+#include "pe/components/MoveComponents.hpp"
 #include "pe/components/MovementComponents.hpp"
 #include "pe/components/PokemonComponents.hpp"
 #include "pe/components/StageComponents.hpp"
@@ -25,7 +30,6 @@
 #include <SFML/Window/Mouse.hpp>
 #include <nlohmann/json.hpp>
 
-#include <fstream>
 #include <stdexcept>
 #include <string>
 
@@ -33,117 +37,114 @@ namespace pe {
 
 namespace {
 
-nlohmann::json readJson(const std::filesystem::path& path)
+StageType parseStageType(const nlohmann::json& json)
 {
-    std::ifstream file(path);
-    if (!file) {
-        throw std::runtime_error("Fichier introuvable : " + path.string());
+    const auto type = json.value("type", std::string("combat"));
+    if (type == "combat") {
+        return StageType::Combat;
     }
-    try {
-        return nlohmann::json::parse(file);
-    } catch (const nlohmann::json::exception& e) {
-        throw std::runtime_error("JSON invalide dans " + path.string() + " : " + e.what());
+    if (type == "cinematic") {
+        return StageType::Cinematic;
     }
+    throw std::runtime_error("type de stage inconnu '" + type + "' (combat, cinematic)");
 }
 
-std::string cellName(int x, int y)
+// Terrain (.pmdmap), fond (PNG de la bonne taille), entite carte + une entite par case.
+void loadMap(entt::registry& registry, const nlohmann::json& json, const std::filesystem::path& dir)
 {
-    return "(" + std::to_string(x) + ", " + std::to_string(y) + ")";
+    const int tileSize = json.value("tileSize", 24);
+    const auto terrain = MapLoader::readPmdmap(dir / json.at("terrain").get<std::string>());
+    const auto backgroundPath = dir / json.at("background").get<std::string>();
+
+    // Fond : optionnel, mais s'il existe il doit correspondre au terrain
+    auto& resources = registry.ctx().get<StageResources>();
+    resources.background.reset();
+    if (std::filesystem::exists(backgroundPath)) {
+        auto texture = std::make_unique<sf::Texture>();
+        if (!texture->loadFromFile(backgroundPath)) {
+            throw std::runtime_error("impossible de lire " + backgroundPath.string());
+        }
+        const sf::Vector2u expected(static_cast<unsigned>(terrain.width * tileSize),
+                                    static_cast<unsigned>(terrain.height * tileSize));
+        if (texture->getSize() != expected) {
+            throw std::runtime_error(backgroundPath.string() + " fait " + std::to_string(texture->getSize().x) + "x" +
+                                     std::to_string(texture->getSize().y) + " px, attendu " +
+                                     std::to_string(expected.x) + "x" + std::to_string(expected.y) + " (terrain " +
+                                     std::to_string(terrain.width) + "x" + std::to_string(terrain.height) +
+                                     " cases de " + std::to_string(tileSize) + " px)");
+        }
+        resources.background = std::move(texture);
+    }
+    MapLoader::createMap(registry, terrain, tileSize, backgroundPath);
 }
 
-// Verifie qu'une case est dans la carte et franchissable, et renvoie sa tuile.
-entt::entity walkableTile(entt::registry& registry, const nlohmann::json& j, const std::string& what)
-{
-    const int x = j.at("x").get<int>();
-    const int y = j.at("y").get<int>();
-    const entt::entity tile = RangeHelper::tileAt(registry, {x, y});
-    if (tile == entt::null) {
-        throw std::runtime_error(what + " hors de la carte en " + cellName(x, y));
-    }
-    if (isBlocked(registry.get<TileInfo>(tile).modifier)) {
-        throw std::runtime_error(what + " sur un mur ou de l'eau en " + cellName(x, y));
-    }
-    return tile;
-}
+// --- Les trois etapes de la boucle : commun puis partie du type de stage -------------
 
-void placePokemon(entt::registry& registry, entt::entity pokemon, entt::entity tile, const std::string& what)
+StageType currentType(entt::registry& registry)
 {
-    if (MouseHelper::pokemonOnTile(registry, tile) != entt::null) {
-        const auto pos = registry.get<TileInfo>(tile).pos;
-        throw std::runtime_error(what + " sur une case deja occupee " + cellName(pos.x, pos.y));
-    }
-    registry.get<PokemonInfo>(pokemon).tile = tile;
+    return registry.ctx().get<StageState>().type;
 }
-
-TileModifier parseBonus(const std::string& type)
-{
-    if (type == "attack") {
-        return TileModifier::Attack;
-    }
-    if (type == "spAttack") {
-        return TileModifier::SpAttack;
-    }
-    if (type == "defense") {
-        return TileModifier::Defense;
-    }
-    if (type == "heal") {
-        return TileModifier::Heal;
-    }
-    throw std::runtime_error("type de bonus inconnu '" + type + "' (attack, spAttack, defense, heal)");
-}
-
-// --- Les trois etapes de la boucle ---------------------------------------
 
 void handleEvents(entt::registry& registry, sf::RenderWindow& window)
 {
     while (const std::optional event = window.pollEvent()) {
+        // Commun : fermer la fenetre, F1 (grille de debug).
         if (event->is<sf::Event::Closed>()) {
             window.close();
-        } else if (const auto* click = event->getIf<sf::Event::MouseButtonPressed>()) {
-            MouseHelper::update(registry, window, click->position);
-            if (click->button == sf::Mouse::Button::Left) {
-                MouseHelper::onLeftClick(registry, window);
-            } else if (click->button == sf::Mouse::Button::Right) {
-                MouseHelper::onRightClick(registry);
-            }
-        } else if (const auto* wheel = event->getIf<sf::Event::MouseWheelScrolled>()) {
-            CameraHelper::zoomAt(registry, wheel->delta);
-        } else if (const auto* key = event->getIf<sf::Event::KeyPressed>()) {
-            if (key->code == sf::Keyboard::Key::F1) {
-                auto& state = registry.ctx().get<StageState>();
-                state.debugOverlay = !state.debugOverlay;
-            } else if (key->code == sf::Keyboard::Key::Escape) {
-                MouseHelper::onRightClick(registry);
-            }
+            continue;
+        }
+        if (const auto* key = event->getIf<sf::Event::KeyPressed>(); key && key->code == sf::Keyboard::Key::F1) {
+            auto& state = registry.ctx().get<StageState>();
+            state.debugOverlay = !state.debugOverlay;
+            continue;
+        }
+        // Propre au type : seul le combat reagit au joueur (la cinematique n'a aucune entree pour le moment).
+        if (currentType(registry) == StageType::Combat) {
+            CombatStage::handleEvent(registry, window, *event);
         }
     }
 }
 
 void update(entt::registry& registry, sf::RenderWindow& window, float dt)
 {
-    CameraHelper::update(registry, window, dt);
-    MovementHelper::update(registry, dt);   // marches en cours (finishMove a l arrivee)
-    AnimationHelper::update(registry, dt);
-    PhaseHelper::update(registry);
-    // A chaque frame : la camera peut bouger alors que la souris reste immobile.
-    MouseHelper::update(registry, window, sf::Mouse::getPosition(window));
-    MovementHelper::updatePreview(registry); // fleche vers la case survolee
+    // Commun : les systemes qui font avancer les composants poses par le combat ou par le script.
+    MovementHelper::update(registry, dt);  // marches (Walking) ; a l'arrivee : WalkFinished
+    AnimationHelper::update(registry, dt); // images des Animator, fin des chutes
+    FadeHelper::update(registry, dt);      // fondu de l'ecran
+
+    switch (currentType(registry)) {
+    case StageType::Combat:
+        CombatStage::update(registry, window, dt);
+        break;
+    case StageType::Cinematic:
+        CinematicStage::update(registry, dt);
+        break;
+    }
+}
+
+// Le monde (sans display) : partage par la boucle du stage et par l'ecran de fin.
+void drawWorld(entt::registry& registry, sf::RenderTarget& target)
+{
+    const bool combat = currentType(registry) == StageType::Combat;
+    target.setView(CameraHelper::view(registry, target));
+    target.clear(sf::Color(20, 20, 28));
+    Renderer::drawBackground(registry, target);
+    if (combat) {
+        CombatStage::renderUnderPokemons(registry, target);
+    }
+    if (registry.ctx().get<StageState>().debugOverlay) {
+        Renderer::drawDebugOverlay(registry, target);
+    }
+    Renderer::drawPokemons(registry, target);
+    if (combat) {
+        CombatStage::renderOverPokemons(registry, target); // panneaux ; en cinematique, rien
+    }
+    FadeHelper::draw(registry, target);
 }
 
 void render(entt::registry& registry, sf::RenderWindow& window)
 {
-    window.setView(CameraHelper::view(registry, window));
-    window.clear(sf::Color(20, 20, 28));
-    Renderer::drawBackground(registry, window);
-    Renderer::drawBonusMarkers(registry, window);
-    Renderer::drawTileRanges(registry, window);
-    Renderer::drawPathPreview(registry, window);
-    if (registry.ctx().get<StageState>().debugOverlay) {
-        Renderer::drawDebugOverlay(registry, window);
-    }
-    Renderer::drawCursor(registry, window);
-    Renderer::drawPokemons(registry, window);
-    Renderer::renderInterface(registry, window); // calque par-dessus le jeu
+    drawWorld(registry, window);
     window.display();
 }
 
@@ -177,6 +178,10 @@ void initData(entt::registry& registry)
     ctx.emplace<LastCombat>();
     ctx.emplace<CombatRng>();
     ctx.emplace<AnimationLibrary>();
+    ctx.emplace<ScreenFade>();
+    ctx.emplace<CombatConditions>();
+    ctx.emplace<CinematicScript>();
+    ctx.emplace<RosterSnapshot>();
     Resources::loadUiFont(registry, "res/font");
     loadArrowSprites(registry);
 }
@@ -191,7 +196,7 @@ void initLibraries(entt::registry& registry, sf::RenderWindow& window)
 std::vector<entt::entity> createNewGame(entt::registry& registry)
 {
     std::vector<entt::entity> roster;
-    const auto json = readJson("res/data/new_game.json");
+    const auto json = StageCommon::readJson("res/data/new_game.json");
     for (const auto& starter : json.at("starters")) {
         const auto pokemon = PokemonFactory::createPokemon(registry, starter.at("pokemonId").get<int>(),
                                                            starter.value("level", 5));
@@ -205,57 +210,23 @@ std::vector<entt::entity> createNewGame(entt::registry& registry)
 void loadStage(entt::registry& registry, const std::vector<entt::entity>& roster,
                const std::filesystem::path& mapJson)
 {
-    const auto json = readJson(mapJson);
+    const auto json = StageCommon::readJson(mapJson);
     const auto dir = mapJson.parent_path();
+    auto& state = registry.ctx().get<StageState>();
 
     try {
-        // Terrain (murs / eau) depuis le .pmdmap de MapMaker
-        const int tileSize = json.value("tileSize", 24);
-        const auto terrain = MapLoader::readPmdmap(dir / json.at("terrain").get<std::string>());
-        const auto backgroundPath = dir / json.at("background").get<std::string>();
-
-        // Fond : optionnel, mais s'il existe il doit correspondre au terrain
-        auto& resources = registry.ctx().get<StageResources>();
-        resources.background.reset();
-        if (std::filesystem::exists(backgroundPath)) {
-            auto texture = std::make_unique<sf::Texture>();
-            if (!texture->loadFromFile(backgroundPath)) {
-                throw std::runtime_error("impossible de lire " + backgroundPath.string());
-            }
-            const sf::Vector2u expected(static_cast<unsigned>(terrain.width * tileSize),
-                                        static_cast<unsigned>(terrain.height * tileSize));
-            if (texture->getSize() != expected) {
-                throw std::runtime_error(backgroundPath.string() + " fait " + std::to_string(texture->getSize().x) +
-                                         "x" + std::to_string(texture->getSize().y) + " px, attendu " +
-                                         std::to_string(expected.x) + "x" + std::to_string(expected.y) +
-                                         " (terrain " + std::to_string(terrain.width) + "x" +
-                                         std::to_string(terrain.height) + " cases de " +
-                                         std::to_string(tileSize) + " px)");
-            }
-            resources.background = std::move(texture);
-        }
-
-        MapLoader::createMap(registry, terrain, tileSize, backgroundPath);
-
-        // Bonus
-        for (const auto& bonus : json.value("bonuses", nlohmann::json::array())) {
-            const auto tile = walkableTile(registry, bonus, "bonus");
-            registry.get<TileInfo>(tile).modifier = parseBonus(bonus.at("type").get<std::string>());
-        }
-
-        // Nos pokemon, dans l'ordre des spawns
-        const auto& spawns = json.at("playerSpawns");
-        for (size_t i = 0; i < roster.size() && i < spawns.size(); ++i) {
-            placePokemon(registry, roster[i], walkableTile(registry, spawns[i], "spawn joueur"), "spawn joueur");
-        }
-
-        // Ennemis
-        for (const auto& enemy : json.value("enemies", nlohmann::json::array())) {
-            const auto tile = walkableTile(registry, enemy, "ennemi");
-            const auto pokemon = PokemonFactory::createPokemon(registry, enemy.at("pokemonId").get<int>(),
-                                                               enemy.value("level", 1));
-            PokemonFactory::markStageEntity(registry, pokemon);
-            placePokemon(registry, pokemon, tile, "ennemi");
+        // Le type d'abord : en cas d'erreur, unloadStage doit savoir quoi defaire.
+        state.type = parseStageType(json);
+        state.outcome = Outcome::None;
+        takeRosterSnapshot(registry);
+        loadMap(registry, json, dir);
+        switch (state.type) {
+        case StageType::Combat:
+            CombatStage::load(registry, roster, json);
+            break;
+        case StageType::Cinematic:
+            CinematicStage::load(registry, roster, json);
+            break;
         }
     } catch (const nlohmann::json::exception& e) {
         unloadStage(registry);
@@ -267,11 +238,7 @@ void loadStage(entt::registry& registry, const std::vector<entt::entity>& roster
 
     CameraHelper::createCamera(registry);
     registry.ctx().get<MouseInfo>() = {};
-    auto& state = registry.ctx().get<StageState>();
-    state.turn = 1;
-    state.outcome = Outcome::None;
-    registry.ctx().get<LastCombat>() = {};
-    PhaseHelper::startPlayerPhase(registry);
+    FadeHelper::reset(registry);
     state.running = true;
 }
 
@@ -288,30 +255,114 @@ void stageLoop(entt::registry& registry, sf::RenderWindow& window)
 
 void unloadStage(entt::registry& registry)
 {
-    RangeHelper::clearRanges(registry);
+    // Propre au type de stage
+    switch (currentType(registry)) {
+    case StageType::Combat:
+        CombatStage::unload(registry);
+        break;
+    case StageType::Cinematic:
+        CinematicStage::unload(registry);
+        break;
+    }
+
+    // Commun : tout le monde quitte la carte, le stage est detruit.
     for (auto [entity, info] : registry.view<PokemonInfo>().each()) {
         info.tile = entt::null;
     }
-
     auto view = registry.view<StageEntity>();
     std::vector<entt::entity> toDestroy(view.begin(), view.end());
     registry.destroy(toDestroy.begin(), toDestroy.end());
-
     registry.ctx().get<StageResources>().background.reset();
-    // Nos pokemon KO reviennent avec tous leurs PV apres le stage.
-    for (auto [entity, stats] : registry.view<PokemonStats, Fainted>().each()) {
-        stats.hp = stats.maxHp;
-        PortraitHelper::updateFromHealth(registry, entity); // quitte Pain
-    }
-    registry.clear<Fainted>();
 
-    registry.ctx().get<MouseInfo>() = {};
-    registry.clear<HasActed, ActionStateMachine, Selected, Targeted, Fainting, BlocksInput, PathPreview, Walking>();
-    // Nos pokemon repartent en Idle (une chute interrompue ne doit pas rester figee).
+    // Nos pokemon repartent en Idle, face au bas (une chute ou une marche interrompue ne reste pas figee).
     for (auto [entity, animator] : registry.view<Animator, Playable>().each()) {
         AnimationHelper::play(registry, entity, AnimId::Idle);
+        animator.facing = Direction::Down;
+        animator.speed = 1.f;
     }
+    registry.clear<Walking, WalkFinished, Fainting, BlocksInput>();
+    registry.ctx().get<MouseInfo>() = {};
     registry.ctx().get<StageState>().running = false;
+}
+
+StageChoice showStageResult(entt::registry& registry, sf::RenderWindow& window)
+{
+    const Outcome outcome = registry.ctx().get<StageState>().outcome;
+    sf::Clock clock;
+    while (window.isOpen()) {
+        const float dt = clock.restart().asSeconds();
+        while (const std::optional event = window.pollEvent()) {
+            if (event->is<sf::Event::Closed>()) {
+                window.close();
+                return StageChoice::Quit;
+            }
+            const auto* click = event->getIf<sf::Event::MouseButtonPressed>();
+            if (click && click->button == sf::Mouse::Button::Left &&
+                Interface::resultButtonRect(window.getSize()).contains(sf::Vector2f(click->position))) {
+                return outcome == Outcome::Defeat ? StageChoice::Retry : StageChoice::Continue;
+            }
+        }
+        AnimationHelper::update(registry, dt); // les pokemon continuent de respirer derriere
+        drawWorld(registry, window);
+        const bool hover =
+            Interface::resultButtonRect(window.getSize()).contains(sf::Vector2f(sf::Mouse::getPosition(window)));
+        Renderer::drawStageResult(registry, window, outcome, hover);
+        window.display();
+    }
+    return StageChoice::Quit;
+}
+
+StageChoice runStage(entt::registry& registry, sf::RenderWindow& window, const std::vector<entt::entity>& roster,
+                     const std::filesystem::path& mapJson)
+{
+    loadStage(registry, roster, mapJson);
+    stageLoop(registry, window);
+
+    StageChoice choice = window.isOpen() ? StageChoice::Continue : StageChoice::Quit;
+    if (choice == StageChoice::Continue && currentType(registry) == StageType::Combat) {
+        choice = showStageResult(registry, window);
+    }
+    unloadStage(registry);
+    if (choice == StageChoice::Retry) {
+        restoreRosterSnapshot(registry); // on recommence dans l'etat du debut du stage
+    }
+    return choice;
+}
+
+void takeRosterSnapshot(entt::registry& registry)
+{
+    auto& snapshot = registry.ctx().get<RosterSnapshot>();
+    snapshot.entries.clear();
+    for (const auto pokemon : registry.ctx().get<Roster>().members) {
+        RosterSnapshot::Entry entry;
+        entry.pokemon = pokemon;
+        entry.stats = registry.get<PokemonStats>(pokemon);
+        const auto& pool = registry.get<PokemonMovePool>(pokemon);
+        for (int i = 0; i < pool.count; ++i) {
+            entry.pp.push_back(registry.get<MoveInfo>(pool.moves[i]).pp);
+        }
+        entry.equipped = pool.equipped;
+        if (const auto* portrait = registry.try_get<PokemonPortrait>(pokemon)) {
+            entry.expression = portrait->current;
+        }
+        snapshot.entries.push_back(entry);
+    }
+}
+
+void restoreRosterSnapshot(entt::registry& registry)
+{
+    for (const auto& entry : registry.ctx().get<RosterSnapshot>().entries) {
+        if (!registry.valid(entry.pokemon)) {
+            continue;
+        }
+        registry.get<PokemonStats>(entry.pokemon) = entry.stats;
+        auto& pool = registry.get<PokemonMovePool>(entry.pokemon);
+        for (int i = 0; i < pool.count && i < static_cast<int>(entry.pp.size()); ++i) {
+            registry.get<MoveInfo>(pool.moves[i]).pp = entry.pp[i];
+        }
+        pool.equipped = entry.equipped;
+        PortraitHelper::setExpression(registry, entry.pokemon, entry.expression);
+    }
 }
 
 } // namespace pe
