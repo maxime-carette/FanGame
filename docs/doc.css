@@ -1,7 +1,7 @@
 /* Feuille de style commune aux docs PokemonEmblem */
 @font-face {
   font-family: "PMD";
-  src: url("../res/font/pkmn-mystery-dungeon-extended.otf");
+  src: url("res/font/pkmn-mystery-dungeon-extended.otf");
 }
 
 :root {
@@ -57,7 +57,7 @@ img { max-width: 100%; }
   backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--border);
 }
-.topnav .brand { font-family: "PMD", system-ui; font-size: 20px; margin-right: 16px; }
+.topnav .brand { font-family: "PMD", system-ui; font-size: 20px; margin-right: 16px; color: var(--text); }
 .topnav a {
   text-decoration: none; color: var(--muted);
   padding: 6px 12px; border-radius: 8px; font-size: 14px;
@@ -161,4 +161,11 @@ figcaption { font-size: 14px; color: var(--muted); margin-top: 6px; }
   background-position: calc(var(--col) * -40px * var(--s)) calc(var(--row) * -40px * var(--s));
   image-rendering: pixelated;
   border-radius: 8px;
+}
+
+/* --- Pied de page : credits --- */
+.credits {
+  max-width: 1040px; margin: 0 auto; padding: 18px 24px 32px;
+  border-top: 1px solid var(--border);
+  font-size: 14px; color: var(--muted); text-align: center;
 }

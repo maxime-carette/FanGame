@@ -16,8 +16,10 @@ void initLibraries(entt::registry& registry, sf::RenderWindow& window);
 // Partie sans fenetre (utilisee par initLibraries et par les tests) : base de donnees, ctx.
 void initData(entt::registry& registry);
 
-// Cree les 4 pokemon de depart (niveau 5), jamais detruits.
-std::vector<entt::entity> createNewGame(entt::registry& registry);
+// Cree les pokemon de depart lus dans `starters` (jamais detruits).
+// Par defaut res/data/new_game.json ; les tests utilisent res/data/test_new_game.json.
+std::vector<entt::entity> createNewGame(entt::registry& registry,
+                                        const std::filesystem::path& starters = "res/data/new_game.json");
 
 // Lit res/stage/XX/map.json. Commun : carte, cases, camera, instantane du roster ;
 // puis selon "type" : CombatStage::load ou CinematicStage::load.

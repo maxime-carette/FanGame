@@ -210,10 +210,10 @@ void initLibraries(entt::registry& registry, sf::RenderWindow& window)
     initData(registry);
 }
 
-std::vector<entt::entity> createNewGame(entt::registry& registry)
+std::vector<entt::entity> createNewGame(entt::registry& registry, const std::filesystem::path& starters)
 {
     std::vector<entt::entity> roster;
-    const auto json = StageCommon::readJson("res/data/new_game.json");
+    const auto json = StageCommon::readJson(starters);
     for (const auto& starter : json.at("starters")) {
         const auto pokemon = PokemonFactory::createPokemon(registry, starter.at("pokemonId").get<int>(),
                                                            starter.value("level", 5));

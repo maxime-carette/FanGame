@@ -22,7 +22,7 @@
 </head>
 <body>
 <nav class="topnav">
-  <span class="brand">PokémonEmblem</span>
+  <a class="brand" href="index.html">PokémonEmblem</a>
   <a href="architecture.html">1. Démarrage d'une partie</a>
   <a href="pokemon.html">2. Un pokémon</a>
   <a href="tour-de-jeu.html">3. Un tour de combat</a>
@@ -50,10 +50,10 @@
 
   <!-- ===================================================================== -->
   <h2><span class="step-no">1</span>Le JSON d'une cinématique</h2>
-  <span class="file-label">res/stage/00_intro/map.json</span>
+  <span class="file-label">res/stage/test_intro/map.json</span>
 <pre>{
   <span class="s">"type"</span>: <span class="s">"cinematic"</span>,
-  <span class="s">"background"</span>: <span class="s">"../01/background.png"</span>, <span class="s">"terrain"</span>: <span class="s">"../01/background.pmdmap"</span>,
+  <span class="s">"background"</span>: <span class="s">"../test_combat/background.png"</span>, <span class="s">"terrain"</span>: <span class="s">"../test_combat/background.pmdmap"</span>,
   <span class="s">"actors"</span>: [
     { <span class="s">"id"</span>: <span class="s">"evoli"</span>,  <span class="s">"roster"</span>: 133, <span class="s">"x"</span>: 3, <span class="s">"y"</span>: 13, <span class="s">"facing"</span>: <span class="s">"up"</span> },
     { <span class="s">"id"</span>: <span class="s">"ouisti"</span>, <span class="s">"roster"</span>: 390, <span class="s">"x"</span>: 6, <span class="s">"y"</span>: 13, <span class="s">"facing"</span>: <span class="s">"up"</span> },
@@ -208,5 +208,7 @@
       un cas à <code>start</code> et à <code>isDone</code>, rien d'autre ne change.</li>
   </ul>
 </main>
+
+<footer class="credits">Sprites et portraits des pokémon : <a href="https://sprites.pmdcollab.org/" target="_blank" rel="noopener">PMDCollab</a> (PMD Sprite Repository), merci aux artistes de la communauté.</footer>
 </body>
 </html>

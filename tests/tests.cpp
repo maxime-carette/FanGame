@@ -36,6 +36,9 @@
 
 namespace fs = std::filesystem;
 
+// Roster des tests : les 4 starters (avec Evoli), sur lequel les stages de test sont ecrits.
+static const fs::path kTestRoster = "res/data/test_new_game.json";
+
 static int g_failures = 0;
 #define CHECK(cond)                                                                       \
     do {                                                                                  \
@@ -194,7 +197,7 @@ static void testPmdmap(const fs::path& tmp)
     CHECK(throws([&] { pe::MapLoader::readPmdmap(tmp / "absent.pmdmap"); }));
 
     // Le terrain du stage 01 : murs et eau infranchissables
-    const auto stage = pe::MapLoader::readPmdmap("res/stage/01/background.pmdmap");
+    const auto stage = pe::MapLoader::readPmdmap("res/stage/test_combat/background.pmdmap");
     CHECK(stage.width == 10 && stage.height == 15);
     CHECK(pe::isBlocked(stage.cells[0]));
 }
@@ -211,7 +214,7 @@ static void testStage(const fs::path& tmp)
     std::cout << "Partie / stage\n";
     entt::registry r;
     pe::initData(r);
-    const auto roster = pe::createNewGame(r);
+    const auto roster = pe::createNewGame(r, kTestRoster);
     CHECK(roster.size() == 4);
     for (auto p : roster) {
         CHECK(r.all_of<pe::Playable>(p));
@@ -221,7 +224,7 @@ static void testStage(const fs::path& tmp)
     const size_t rosterMoves = r.view<pe::MoveInfo>().size();
     CHECK(rosterMoves == 14);
 
-    pe::loadStage(r, roster, "res/stage/01/map.json");
+    pe::loadStage(r, roster, "res/stage/test_combat/map.json");
     CHECK(r.view<pe::MapInfo>().size() == 1);
     CHECK(r.view<pe::TileInfo>().size() == 150);
     CHECK(r.view<pe::PokemonInfo>().size() == 7);
@@ -240,12 +243,12 @@ static void testStage(const fs::path& tmp)
     }
 
     // On peut recharger le stage apres l'avoir quitte
-    pe::loadStage(r, roster, "res/stage/01/map.json");
+    pe::loadStage(r, roster, "res/stage/test_combat/map.json");
     CHECK(r.view<pe::PokemonInfo>().size() == 7);
     pe::unloadStage(r);
 
-    const std::string terrain = fs::absolute("res/stage/01/background.pmdmap").generic_string();
-    const std::string background = fs::absolute("res/stage/01/background.png").generic_string();
+    const std::string terrain = fs::absolute("res/stage/test_combat/background.pmdmap").generic_string();
+    const std::string background = fs::absolute("res/stage/test_combat/background.png").generic_string();
 
     // Spawn sur un mur -> erreur, et rien ne reste
     writeFile(tmp / "wall.json", R"({ "background": "none.png", "terrain": ")" + terrain +
@@ -276,7 +279,8 @@ static void testDatabase(const fs::path& tmp)
 {
     std::cout << "Base de donnees\n";
     const auto db = pe::loadDatabase("res/data/pokemon.json", "res/data/moves.json");
-    CHECK(db.species.size() == 5);
+    CHECK(db.species.size() == 7);                                  // + Racaillou
+    CHECK(db.species.at(74).name == "Racaillou" && db.moves.contains("rock_throw"));
     CHECK(db.species.at(258).movePoints == 4);
     CHECK(db.moves.at("water_gun").category == pe::MoveCategory::Special);
 
@@ -324,8 +328,8 @@ static void startStage(entt::registry& r, std::vector<entt::entity>& roster)
 {
     pe::initData(r);
     r.ctx().get<pe::CombatRng>().engine.seed(42);
-    roster = pe::createNewGame(r);
-    pe::loadStage(r, roster, "res/stage/01/map.json");
+    roster = pe::createNewGame(r, kTestRoster);
+    pe::loadStage(r, roster, "res/stage/test_combat/map.json");
 }
 
 static void testActions()
@@ -538,7 +542,7 @@ static void testCombat()
     CHECK(r.get<pe::PokemonStats>(evoli).hp == r.get<pe::PokemonStats>(evoli).maxHp);
 
     // Defaite : tous les allies KO
-    pe::loadStage(r, roster, "res/stage/01/map.json");
+    pe::loadStage(r, roster, "res/stage/test_combat/map.json");
     CHECK(r.ctx().get<pe::StageState>().outcome == pe::Outcome::None);
     for (auto p : roster) {
         ah::knockOut(r, p);
@@ -897,9 +901,9 @@ static void cinematicFrame(entt::registry& r, float dt)
 // Ecrit un map.json de combat derive du stage 01, avec des champs remplaces.
 static fs::path writeCombatVariant(const fs::path& tmp, const std::string& name, const nlohmann::json& patch)
 {
-    auto json = pe::StageCommon::readJson("res/stage/01/map.json");
-    json["background"] = fs::absolute("res/stage/01/background.png").generic_string();
-    json["terrain"] = fs::absolute("res/stage/01/background.pmdmap").generic_string();
+    auto json = pe::StageCommon::readJson("res/stage/test_combat/map.json");
+    json["background"] = fs::absolute("res/stage/test_combat/background.png").generic_string();
+    json["terrain"] = fs::absolute("res/stage/test_combat/background.pmdmap").generic_string();
     for (const auto& [key, value] : patch.items()) {
         json[key] = value;
     }
@@ -916,9 +920,9 @@ static void testStages(const fs::path& tmp)
     {   // --- Cinematique : chargement ---
         entt::registry r;
         pe::initData(r);
-        const auto roster = pe::createNewGame(r);
+        const auto roster = pe::createNewGame(r, kTestRoster);
         const auto evoli = roster[0], gobou = roster[1], ouisti = roster[2];
-        pe::loadStage(r, roster, "res/stage/00_intro/map.json");
+        pe::loadStage(r, roster, "res/stage/test_intro/map.json");
         auto& state = r.ctx().get<pe::StageState>();
         CHECK(state.type == pe::StageType::Cinematic && state.running);
         CHECK(r.get<pe::PokemonInfo>(evoli).tile == tileAt(r, 3, 13));
@@ -972,20 +976,90 @@ static void testStages(const fs::path& tmp)
         CHECK(r.get<pe::Animator>(evoli).facing == pe::Direction::Down);
 
         // Un combat apres la cinematique fonctionne normalement
-        pe::loadStage(r, roster, "res/stage/01/map.json");
+        pe::loadStage(r, roster, "res/stage/test_combat/map.json");
         CHECK(r.ctx().get<pe::StageState>().type == pe::StageType::Combat);
         CHECK(r.ctx().get<pe::ScreenFade>().alpha == 0.f);
         CHECK(r.view<pe::ActionStateMachine>().size() == 4);
         pe::unloadStage(r);
     }
 
-    {   // --- Erreurs de script ---
+    {   // --- Nouvelle partie : 3 starters, sans Evoli ---
         entt::registry r;
         pe::initData(r);
         const auto roster = pe::createNewGame(r);
-        auto base = pe::StageCommon::readJson("res/stage/00_intro/map.json");
-        base["background"] = fs::absolute("res/stage/01/background.png").generic_string();
-        base["terrain"] = fs::absolute("res/stage/01/background.pmdmap").generic_string();
+        CHECK(roster.size() == 3);
+        CHECK(r.get<pe::PokemonInfo>(roster[0]).id == 258);
+        CHECK(r.get<pe::PokemonInfo>(roster[1]).id == 390);
+        CHECK(r.get<pe::PokemonInfo>(roster[2]).id == 722);
+    }
+
+    {   // --- Stage 1 : le combat contre Ramboum et 3 Racaillou ---
+        entt::registry r;
+        pe::initData(r);
+        const auto roster = pe::createNewGame(r);
+        pe::loadStage(r, roster, "res/stage/01/map.json");
+        CHECK(r.ctx().get<pe::StageState>().type == pe::StageType::Combat);
+        CHECK(r.ctx().get<pe::CombatConditions>().victory == pe::VictoryRule::DefeatAll);
+        for (auto [tile, info] : r.view<pe::TileInfo>().each()) {
+            CHECK(info.modifier == pe::TileModifier::None || pe::isBlocked(info.modifier)); // aucun bonus
+        }
+        int allies = 0, ramboum = 0, racaillou = 0;
+        for (auto [e, info] : r.view<pe::PokemonInfo>().each()) {
+            if (info.tile == entt::null) {
+                continue;
+            }
+            const int y = r.get<pe::TileInfo>(info.tile).pos.y;
+            if (r.all_of<pe::Playable>(e)) {
+                ++allies;
+                CHECK(y >= 13);                                         // en bas
+            } else {
+                ramboum += info.id == 294 ? 1 : 0;
+                racaillou += info.id == 74 ? 1 : 0;
+                CHECK(y <= 3);                                          // en haut
+            }
+        }
+        CHECK(allies == 3 && ramboum == 1 && racaillou == 3);
+        pe::unloadStage(r);
+    }
+
+    {   // --- Cinematique du stage 1 : la grotte, jouee jusqu'au bout ---
+        entt::registry r;
+        pe::initData(r);
+        const auto roster = pe::createNewGame(r, kTestRoster);
+        const auto gobou = roster[1], ouisti = roster[2], brindi = roster[3];
+        pe::loadStage(r, roster, "res/stage/01_intro/map.json");
+        auto& state = r.ctx().get<pe::StageState>();
+        CHECK(state.type == pe::StageType::Cinematic && state.running);
+        float time = 0.f;
+        int said = 0;
+        while (state.running && time < 60.f) {
+            cinematicFrame(r, 1.f / 60.f);
+            time += 1.f / 60.f;
+            if (pe::DialogueHelper::isOpen(r) && pe::DialogueHelper::isFullyRevealed(r)) {
+                pe::DialogueHelper::confirm(r);
+                ++said;
+            }
+        }
+        CHECK(!state.running);
+        CHECK(said == 15);
+        CHECK(r.get<pe::PokemonInfo>(ouisti).tile == tileAt(r, 5, 7));
+        CHECK(r.get<pe::PokemonInfo>(gobou).tile == tileAt(r, 4, 7));
+        CHECK(r.get<pe::PokemonInfo>(brindi).tile == tileAt(r, 5, 8));
+        CHECK(r.view<pe::Hidden>().empty());                          // Ramboum est apparu
+        CHECK(r.get<pe::PokemonPortrait>(ouisti).current == Expression::Determined); // derniere expression du script
+        pe::unloadStage(r);
+        for (auto p : roster) {                                       // le stage suivant repart en Normal
+            CHECK(r.get<pe::PokemonPortrait>(p).current == Expression::Normal);
+        }
+    }
+
+    {   // --- Erreurs de script ---
+        entt::registry r;
+        pe::initData(r);
+        const auto roster = pe::createNewGame(r, kTestRoster);
+        auto base = pe::StageCommon::readJson("res/stage/test_intro/map.json");
+        base["background"] = fs::absolute("res/stage/test_combat/background.png").generic_string();
+        base["terrain"] = fs::absolute("res/stage/test_combat/background.pmdmap").generic_string();
         auto unknownActor = base;
         unknownActor["script"] = nlohmann::json::array({{{"do", "hide"}, {"actor", "personne"}}});
         std::ofstream(tmp / "actor.json") << unknownActor.dump();
@@ -1132,9 +1206,9 @@ static void testDialogues(const fs::path& tmp)
     CHECK(r.view<pe::DialogueLine>().empty() && !pe::InputLock::isLocked(r));
 
     // Script : "say" bloque la file jusqu'a la confirmation
-    auto base = pe::StageCommon::readJson("res/stage/00_intro/map.json");
-    base["background"] = fs::absolute("res/stage/01/background.png").generic_string();
-    base["terrain"] = fs::absolute("res/stage/01/background.pmdmap").generic_string();
+    auto base = pe::StageCommon::readJson("res/stage/test_intro/map.json");
+    base["background"] = fs::absolute("res/stage/test_combat/background.png").generic_string();
+    base["terrain"] = fs::absolute("res/stage/test_combat/background.pmdmap").generic_string();
     auto sayJson = base;
     sayJson["script"] = nlohmann::json::array({
         {{"do", "say"}, {"actor", "evoli"}, {"expression", "angry"}, {"text", "Hé !"}},

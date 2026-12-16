@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PokémonEmblem — documentation</title>
+<link rel="stylesheet" href="doc.css">
+<style>
+  .hero { display: flex; gap: 28px; align-items: center; flex-wrap: wrap; }
+  .hero .text { flex: 1 1 420px; }
+  .team { display: flex; gap: 14px; }
+  .team .member { text-align: center; font-size: 14px; color: var(--muted); }
+  .team .face { margin: 0 auto 6px; }
+  .chapters { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; margin-top: 24px; }
+  @media (max-width: 760px) { .chapters { grid-template-columns: 1fr; } }
+  .chapter { display: flex; flex-direction: column; text-decoration: none; color: var(--text); padding: 0; overflow: hidden;
+             transition: transform .15s ease, box-shadow .15s ease; }
+  .chapter:hover { transform: translateY(-3px); }
+  .chapter img { width: 100%; height: 190px; object-fit: cover; object-position: center; border-bottom: 1px solid var(--border); }
+  .chapter .body { padding: 14px 18px 18px; }
+  .chapter h2 { font-size: 24px; margin: 0 0 6px; padding: 0; border: 0; }
+  .chapter p { margin: 0; color: var(--muted); font-size: 15px; }
+</style>
+</head>
+<body>
+
+<nav class="topnav">
+  <a class="brand current" href="index.html">PokémonEmblem</a>
+  <a href="architecture.html">1. Démarrage d'une partie</a>
+  <a href="pokemon.html">2. Un pokémon</a>
+  <a href="tour-de-jeu.html">3. Un tour de combat</a>
+  <a href="cinematique.html">4. Les cinématiques</a>
+</nav>
+
+<main class="page">
+  <div class="hero">
+    <div class="text">
+      <h1>PokémonEmblem</h1>
+      <p class="lead">Un jeu de combat tactique au tour par tour, façon Fire Emblem, avec les sprites et les portraits de
+        Pokémon Donjon Mystère. Écrit en C++20 avec SFML 3 et EnTT : tout ce qui existe dans le jeu (la carte, chaque
+        case, chaque pokémon, chaque attaque) est une <b>entité</b> à laquelle on accroche des <b>composants</b>.</p>
+      <p class="lead">Cette documentation explique comment le jeu est construit, en quatre étapes.</p>
+    </div>
+    <div class="team">
+      <div class="member"><div class="face" style="--sheet:url(res/pokemon/0258/portrait.png);--col:0;--row:0"></div>Gobou</div>
+      <div class="member"><div class="face" style="--sheet:url(res/pokemon/0390/portrait-0390.png);--col:0;--row:0"></div>Ouisticram</div>
+      <div class="member"><div class="face" style="--sheet:url(res/pokemon/0722/portrait-0722.png);--col:0;--row:0"></div>Brindibou</div>
+    </div>
+  </div>
+
+  <div class="chapters">
+    <a class="card chapter" href="architecture.html">
+      <img class="pixel" src="apercu_combat.png" alt="Un combat en cours">
+      <div class="body">
+        <h2>1. Démarrage d'une partie</h2>
+        <p>De <code>main()</code> au premier clic : ce qu'on charge, les deux types de stage (combat et cinématique),
+          la boucle de jeu et ce qui existe quand un stage commence.</p>
+      </div>
+    </a>
+    <a class="card chapter" href="pokemon.html">
+      <img class="pixel" src="apercu_gobou.png" alt="Un pokémon et ses composants">
+      <div class="body">
+        <h2>2. Un pokémon</h2>
+        <p>Une entité et ses composants : statistiques, attaques, portrait, animations… et ceux qui n'existent qu'en
+          combat ou qu'en cinématique.</p>
+      </div>
+    </a>
+    <a class="card chapter" href="tour-de-jeu.html">
+      <img class="pixel" src="apercu_deplacement.png" alt="Un déplacement avec la flèche de chemin">
+      <div class="body">
+        <h2>3. Un tour de combat</h2>
+        <p>Sélectionner, se déplacer, attaquer, riposter : la machine à états d'une unité, les phases, les verrous et
+          les conditions de victoire.</p>
+      </div>
+    </a>
+    <a class="card chapter" href="cinematique.html">
+      <img class="pixel" src="apercu_dialogue.png" alt="Une réplique de dialogue">
+      <div class="body">
+        <h2>4. Les cinématiques</h2>
+        <p>Un script JSON joué comme une file de commandes : marches, animations, fondus et répliques de dialogue.</p>
+      </div>
+    </a>
+  </div>
+</main>
+
+<footer class="credits">Sprites et portraits des pokémon : <a href="https://sprites.pmdcollab.org/" target="_blank" rel="noopener">PMDCollab</a> (PMD Sprite Repository), merci aux artistes de la communauté.</footer>
+
+</body>
+</html>

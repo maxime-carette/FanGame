@@ -944,3 +944,14 @@ while (window.isOpen()) {
 - Fenêtre non redimensionnable : `sf::Style::Titlebar | sf::Style::Close`.
 - Tests : ouverture / verrou / expression, défilement accentué, confirm en deux temps, clic de combat ignoré et phase figée, unload, `say` dans la file, erreurs de chargement.
 - Règle : aucune commande git qui modifie le dépôt.
+
+---
+
+# Stage 1 : la grotte (fait)
+
+- Stages de debug renommés : `res/stage/00_intro` → `res/stage/test_intro`, `res/stage/01` → `res/stage/test_combat`. Retirés de `main.cpp`, utilisés seulement par les tests.
+- Nouvelle partie : `res/data/new_game.json` = Gobou, Ouisticram, Brindibou (Évoli viendra plus tard). `createNewGame(registry, starters = "res/data/new_game.json")` ; les tests passent `res/data/test_new_game.json` (les 4 starters).
+- L'ancien stage 02 devient le stage 1 : `res/stage/01/` (fond Crystal Crossing + terrain) et `res/stage/01_intro/map.json` (cinématique d'entrée).
+- `res/stage/01/map.json` : combat sur la même carte, sans case bonus ; alliés en bas (4,14) (5,14) (6,14) ; Ramboum niv. 6 en (5,1) et 3 Racaillou niv. 4 en (3,2) (7,2) (9,3) ; victoire `defeatAll`.
+- Données : Racaillou (n° 74, roche, PM 3, Charge + Jet-Pierres) et l'attaque `rock_throw` (physique, 50, portée 1–2).
+- `main.cpp` : `01_intro` puis `01` (Recommencer relance le combat).

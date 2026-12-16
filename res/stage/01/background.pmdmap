@@ -1,21 +1,22 @@
-PMDMAP 1
-tileset tools\MapMaker\DS _ DSi - Pokemon Mystery Dungeon_ Explorers of Time _ Darkness - Dungeons - Tiny Meadow.png
-size 10 15
-seed 1
+PMDMAP 2
+tileset tools\MapMaker\maps\DS _ DSi - Pokemon Mystery Dungeon_ Explorers of Time _ Darkness - Dungeons - Crystal Crossing.png
+size 12 16
+seed 7
 terrain
-##########
-#........#
-#........#
-#........#
-#..~~....#
-#..~~....#
-#..~~....#
-#..~~..~.#
-#......~.#
-#......~.#
-#........#
-#........#
-#........#
-#........#
-##########
+####....####
+###......###
+##........##
+#....###...#
+#.....##...#
+#..........#
+##.......~~#
+#........~~#
+#...#......#
+#..........#
+#.....##...#
+##....##...#
+#~~~.......#
+#~~.......##
+###.......##
+####....####
 overrides

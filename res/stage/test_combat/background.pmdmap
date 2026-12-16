@@ -1,0 +1,21 @@
+PMDMAP 1
+tileset tools\MapMaker\DS _ DSi - Pokemon Mystery Dungeon_ Explorers of Time _ Darkness - Dungeons - Tiny Meadow.png
+size 10 15
+seed 1
+terrain
+##########
+#........#
+#........#
+#........#
+#..~~....#
+#..~~....#
+#..~~....#
+#..~~..~.#
+#......~.#
+#......~.#
+#........#
+#........#
+#........#
+#........#
+##########
+overrides

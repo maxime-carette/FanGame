@@ -1,8 +1,8 @@
 {
   "type": "cinematic",
   "tileSize": 24,
-  "background": "../01/background.png",
-  "terrain": "../01/background.pmdmap",
+  "background": "../test_combat/background.png",
+  "terrain": "../test_combat/background.pmdmap",
   "actors": [
     { "id": "evoli",  "roster": 133, "x": 3, "y": 13, "facing": "up" },
     { "id": "ouisti", "roster": 390, "x": 6, "y": 13, "facing": "up" },

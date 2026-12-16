@@ -10,5 +10,6 @@
   "swift":        { "name": "Météores",     "category": "special",  "power": 60, "accuracy": 100, "pp": 20, "rangeMin": 1, "rangeMax": 2 },
   "water_gun":    { "name": "Pistolet à O", "category": "special",  "power": 40, "accuracy": 100, "pp": 25, "rangeMin": 1, "rangeMax": 2 },
   "mud_slap":     { "name": "Coud'Boue",    "category": "special",  "power": 20, "accuracy": 100, "pp": 10, "rangeMin": 1, "rangeMax": 2 },
-  "ember":        { "name": "Flammèche",    "category": "special",  "power": 40, "accuracy": 100, "pp": 25, "rangeMin": 1, "rangeMax": 2 }
+  "ember":        { "name": "Flammèche",    "category": "special",  "power": 40, "accuracy": 100, "pp": 25, "rangeMin": 1, "rangeMax": 2 },
+  "rock_throw":   { "name": "Jet-Pierres",  "category": "physical", "power": 50, "accuracy": 90,  "pp": 15, "rangeMin": 1, "rangeMax": 2 }
 }

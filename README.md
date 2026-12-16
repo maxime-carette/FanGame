@@ -5,7 +5,9 @@ Le plan de conception est dans [docs/PLAN.md](docs/PLAN.md).
 
 ## Documentation
 
-Quatre pages HTML à ouvrir dans un navigateur (elles utilisent les images de `res/`) :
+Le dossier `docs/` est un site autonome, prêt pour GitHub Pages (Settings → Pages → *Deploy from a branch*, branche `master`, dossier `/docs`). Il commence par [docs/index.html](docs/index.html) et a ses propres copies des images dans `docs/res/` (si tu changes un portrait ou un sprite utilisé par la doc, recopie-le là).
+
+Quatre pages, plus la page d'accueil :
 
 - [docs/architecture.html](docs/architecture.html) — démarrage d'une partie : les deux types de stage, base de données, roster, chargement, boucle du jeu.
 - [docs/pokemon.html](docs/pokemon.html) — un pokémon et ses composants selon le type de stage, avec Évoli qui réagit à chaque section.
@@ -40,7 +42,9 @@ $env:GIT_CONFIG_COUNT="1"; $env:GIT_CONFIG_KEY_0="http.sslBackend"; $env:GIT_CON
 .\build\Debug\PokemonEmblem.exe
 ```
 
-Le jeu commence par une courte cinématique (stage `res/stage/00_intro`) avec des répliques de dialogue, puis enchaîne sur le combat du stage 01. Pendant un dialogue, **Entrée** ou un **clic** affiche tout le texte, puis passe à la réplique suivante. La fenêtre a une taille fixe (1280×720).
+Le jeu commence par le stage 1, la grotte : une cinématique d'entrée avec des répliques de dialogue (`res/stage/01_intro`), puis le combat contre Ramboum et trois Racaillou (`res/stage/01`). On part avec Gobou, Ouisticram et Brindibou ; Évoli rejoindra l'équipe plus tard. Pendant un dialogue, **Entrée** ou un **clic** affiche tout le texte, puis passe à la réplique suivante. La fenêtre a une taille fixe (1280×720).
+
+Les stages `res/stage/test_intro` et `res/stage/test_combat` (avec le roster de test `res/data/test_new_game.json`, qui contient Évoli) ne servent qu'aux tests.
 
 - Clic gauche sur un de tes pokémon (ombre bleue) : il est sélectionné (panneau gauche). Bleu = déplacement, rouge = portée de l'attaque équipée.
 - Clic sur une attaque dans le panneau gauche : elle devient l'attaque équipée (utilisée aussi pour riposter).
@@ -63,4 +67,4 @@ Le jeu commence par une courte cinématique (stage `res/stage/00_intro`) avec de
 ## Ajouter un stage
 
 1. Dessine le fond avec `res/tools/MapMaker` : *Enregistrer* → `background.pmdmap`, *Exporter PNG* → `background.png`, dans `res/stage/XX/`.
-2. Écris `res/stage/XX/map.json` (bonus, spawns joueur, ennemis) sur le modèle de `res/stage/01/map.json`.
+2. Écris `res/stage/XX/map.json` (bonus, spawns joueur, ennemis) sur le modèle de `res/stage/01/map.json` (ou `res/stage/test_combat/map.json` pour un exemple avec des cases bonus).

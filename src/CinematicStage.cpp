@@ -290,6 +290,12 @@ void update(entt::registry& registry, float dt)
 
 void unload(entt::registry& registry)
 {
+    // Les expressions donnees par le script ne valent que pour la scene : retour a Normal
+    // (ou Pain si le pokemon a peu de PV) pour le stage suivant.
+    for (auto actor : registry.view<ScriptActor, PokemonPortrait>()) {
+        PortraitHelper::setExpression(registry, actor, Expression::Normal);
+        PortraitHelper::updateFromHealth(registry, actor);
+    }
     registry.clear<ScriptActor, Hidden>();
     registry.ctx().insert_or_assign(CinematicScript{});
 }

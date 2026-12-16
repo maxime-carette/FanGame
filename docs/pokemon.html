@@ -65,7 +65,7 @@
 </head>
 <body>
 <nav class="topnav">
-  <span class="brand">PokémonEmblem</span>
+  <a class="brand" href="index.html">PokémonEmblem</a>
   <a href="architecture.html">1. Démarrage d'une partie</a>
   <a class="current" href="pokemon.html">2. Un pokémon</a>
   <a href="tour-de-jeu.html">3. Un tour de combat</a>
@@ -76,12 +76,12 @@
   <!-- ================= Colonne gauche ================= -->
   <aside class="side">
     <div class="mon">
-      <div id="face" class="face" style="--sheet:url(../res/pokemon/0133/portrait.png);--col:0;--row:0"></div>
+      <div id="face" class="face" style="--sheet:url(res/pokemon/0133/portrait.png);--col:0;--row:0"></div>
       <div class="expr-label" id="expr-label">current = Normal</div>
       <div class="name">Évoli</div>
       <div class="sub">n° 133 · niveau 5 · <span style="color:var(--accent)">allié</span></div>
       <div class="stage-sprite">
-        <div id="sprite" class="sprite" style="--sheet:url(../res/pokemon/0133/sprite/Idle-Anim.png);--w:24;--h:32;--n:2;--dur:.53s;--s:3"></div>
+        <div id="sprite" class="sprite" style="--sheet:url(res/pokemon/0133/sprite/Idle-Anim.png);--w:24;--h:32;--n:2;--dur:.53s;--s:3"></div>
       </div>
       <div class="expr-label" id="anim-label">Animator.current = Idle</div>
     </div>
@@ -202,10 +202,10 @@ autres stats = 2 × base × niveau / 100 + 5</pre>
         (les 3 Ratentif utilisent le même), rangé dans l'<code>AnimationLibrary</code> de <code>registry.ctx()</code> ;
         l'Animator ne fait que pointer dessus et retenir où il en est.</p>
       <div class="anim-row">
-        <figure><div class="sprite" style="--sheet:url(../res/pokemon/0133/sprite/Idle-Anim.png);--w:24;--h:32;--n:2;--dur:.53s"></div>Idle · 2 images · boucle</figure>
-        <figure><div class="sprite" style="--sheet:url(../res/pokemon/0133/sprite/Walk-Anim.png);--w:40;--h:48;--n:7;--dur:.43s"></div>Walk · 7 · boucle</figure>
-        <figure><div class="sprite" style="--sheet:url(../res/pokemon/0133/sprite/Hop-Anim.png);--w:32;--h:80;--n:10;--dur:.4s"></div>Hop · 10 · une fois</figure>
-        <figure><div class="sprite" style="--sheet:url(../res/pokemon/0133/sprite/Faint-Anim.png);--w:40;--h:32;--n:4;--dur:.57s"></div>Faint · 4 · une fois</figure>
+        <figure><div class="sprite" style="--sheet:url(res/pokemon/0133/sprite/Idle-Anim.png);--w:24;--h:32;--n:2;--dur:.53s"></div>Idle · 2 images · boucle</figure>
+        <figure><div class="sprite" style="--sheet:url(res/pokemon/0133/sprite/Walk-Anim.png);--w:40;--h:48;--n:7;--dur:.43s"></div>Walk · 7 · boucle</figure>
+        <figure><div class="sprite" style="--sheet:url(res/pokemon/0133/sprite/Hop-Anim.png);--w:32;--h:80;--n:10;--dur:.4s"></div>Hop · 10 · une fois</figure>
+        <figure><div class="sprite" style="--sheet:url(res/pokemon/0133/sprite/Faint-Anim.png);--w:40;--h:32;--n:4;--dur:.57s"></div>Faint · 4 · une fois</figure>
       </div>
 <pre><span class="k">struct</span> <span class="t">Animator</span> {
     <span class="k">const</span> AnimationCatalog* catalog;   <span class="c">// Idle, Walk, Faint, Hop de l'espèce</span>
@@ -332,6 +332,8 @@ autres stats = 2 × base × niveau / 100 + 5</pre>
   </main>
 </div>
 
+<footer class="credits">Sprites et portraits des pokémon : <a href="https://sprites.pmdcollab.org/" target="_blank" rel="noopener">PMDCollab</a> (PMD Sprite Repository), merci aux artistes de la communauté.</footer>
+
 <script>
   // --- Grille des 20 expressions d'Evoli (presentes d'apres sa planche) ---
   const names = ["Normal","Happy","Pain","Angry","Worried","Sad","Crying","Shouting","TearyEyed","Determined",
@@ -341,7 +343,7 @@ autres stats = 2 × base × niveau / 100 + 5</pre>
   names.forEach((n, i) => {
     const fig = document.createElement("figure");
     if (present[i] === "0") fig.className = "missing";
-    fig.innerHTML = `<div class="face" style="--sheet:url(../res/pokemon/0133/portrait.png);--col:${i % 5};--row:${Math.floor(i / 5)};--s:1.6"></div>${n}`;
+    fig.innerHTML = `<div class="face" style="--sheet:url(res/pokemon/0133/portrait.png);--col:${i % 5};--row:${Math.floor(i / 5)};--s:1.6"></div>${n}`;
     grid.appendChild(fig);
   });
 
@@ -361,7 +363,7 @@ autres stats = 2 × base × niveau / 100 + 5</pre>
 
   function setAnim(key, grey) {
     const a = anims[key];
-    sprite.style.setProperty("--sheet", `url(../res/pokemon/0133/sprite/${a.file}-Anim.png)`);
+    sprite.style.setProperty("--sheet", `url(res/pokemon/0133/sprite/${a.file}-Anim.png)`);
     sprite.style.setProperty("--w", a.w); sprite.style.setProperty("--h", a.h);
     sprite.style.setProperty("--n", a.n); sprite.style.setProperty("--dur", a.dur);
     sprite.style.filter = grey ? "grayscale(1) brightness(.75)" : "";

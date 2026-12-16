@@ -1,0 +1,22 @@
+PMDMAP 2
+tileset tools\MapMaker\maps\DS _ DSi - Pokemon Mystery Dungeon_ Explorers of Time _ Darkness - Dungeons - Crystal Crossing.png
+size 12 16
+seed 7
+terrain
+####....####
+###......###
+##........##
+#....###...#
+#.....##...#
+#..........#
+##.......~~#
+#........~~#
+#...#......#
+#..........#
+#.....##...#
+##....##...#
+#~~~.......#
+#~~.......##
+###.......##
+####....####
+overrides

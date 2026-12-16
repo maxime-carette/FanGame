@@ -18,7 +18,7 @@
 </head>
 <body>
 <nav class="topnav">
-  <span class="brand">PokémonEmblem</span>
+  <a class="brand" href="index.html">PokémonEmblem</a>
   <a class="current" href="architecture.html">1. Démarrage d'une partie</a>
   <a href="pokemon.html">2. Un pokémon</a>
   <a href="tour-de-jeu.html">3. Un tour de combat</a>
@@ -33,7 +33,7 @@
   <div class="flow">
     <div class="box"><b>initLibraries</b><span>fenêtre + base de données + objets globaux</span></div>
     <div class="arrow">→</div>
-    <div class="box"><b>createNewGame</b><span>les 4 pokémon de départ (le roster)</span></div>
+    <div class="box"><b>createNewGame</b><span>les 3 pokémon de départ (le roster)</span></div>
     <div class="arrow">→</div>
     <div class="box"><b>runStage</b> (cinématique)<span>une scène jouée toute seule</span></div>
     <div class="arrow">→</div>
@@ -47,8 +47,8 @@
 pe::initLibraries(registry, window);
 <span class="k">const auto</span> roster = pe::createNewGame(registry);
 
-<span class="c">// En dur en attendant un fichier de scénario : une cinématique, puis un combat.</span>
-<span class="k">if</span> (pe::runStage(registry, window, roster, <span class="s">"res/stage/00_intro/map.json"</span>) == pe::StageChoice::Quit) {
+<span class="c">// En dur en attendant un fichier de scénario. Stage 1 : la cinématique d'entrée, puis le combat.</span>
+<span class="k">if</span> (pe::runStage(registry, window, roster, <span class="s">"res/stage/01_intro/map.json"</span>) == pe::StageChoice::Quit) {
     <span class="k">return</span> 0;
 }
 <span class="c">// Défaite -> "Recommencer" : le roster est restauré, on relance le même combat.</span>
@@ -168,17 +168,15 @@ pe::initLibraries(registry, window);
     <div>
       <span class="file-label">res/data/new_game.json</span>
 <pre>{ <span class="s">"starters"</span>: [
-  { <span class="s">"pokemonId"</span>: 133, <span class="s">"level"</span>: 5 },
   { <span class="s">"pokemonId"</span>: 258, <span class="s">"level"</span>: 5 },
   { <span class="s">"pokemonId"</span>: 390, <span class="s">"level"</span>: 5 },
   { <span class="s">"pokemonId"</span>: 722, <span class="s">"level"</span>: 5 }
 ] }</pre>
     </div>
     <div class="starters">
-      <div class="starter"><div class="face" style="--sheet:url(../res/pokemon/0133/portrait.png);--col:0;--row:0"></div>Évoli · 133</div>
-      <div class="starter"><div class="face" style="--sheet:url(../res/pokemon/0258/portrait.png);--col:0;--row:0"></div>Gobou · 258</div>
-      <div class="starter"><div class="face" style="--sheet:url(../res/pokemon/0390/portrait-0390.png);--col:0;--row:0"></div>Ouisticram · 390</div>
-      <div class="starter"><div class="face" style="--sheet:url(../res/pokemon/0722/portrait-0722.png);--col:0;--row:0"></div>Brindibou · 722</div>
+      <div class="starter"><div class="face" style="--sheet:url(res/pokemon/0258/portrait.png);--col:0;--row:0"></div>Gobou · 258</div>
+      <div class="starter"><div class="face" style="--sheet:url(res/pokemon/0390/portrait-0390.png);--col:0;--row:0"></div>Ouisticram · 390</div>
+      <div class="starter"><div class="face" style="--sheet:url(res/pokemon/0722/portrait-0722.png);--col:0;--row:0"></div>Brindibou · 722</div>
     </div>
   </div>
   <p><code>PokemonFactory::createPokemon(registry, id, niveau)</code> fabrique <b>une entité pokémon</b> et <b>une entité par
@@ -192,7 +190,7 @@ pe::initLibraries(registry, window);
 
   <div class="stage-files">
     <div>
-      <span class="file-label">res/stage/01/map.json</span>
+      <span class="file-label">res/stage/test_combat/map.json</span>
 <pre>{
   <span class="s">"tileSize"</span>: 24,
   <span class="s">"background"</span>: <span class="s">"background.png"</span>,
@@ -211,7 +209,7 @@ pe::initLibraries(registry, window);
     { <span class="s">"pokemonId"</span>: 504, <span class="s">"level"</span>: 5, <span class="s">"x"</span>: 7, <span class="s">"y"</span>: 3 }
   ]
 }</pre>
-      <span class="file-label">res/stage/01/background.pmdmap (terrain, extrait)</span>
+      <span class="file-label">res/stage/test_combat/background.pmdmap (terrain, extrait)</span>
 <pre>size 10 15
 terrain
 ##########      <span class="c"># mur   . sol   ~ eau</span>
@@ -221,7 +219,7 @@ terrain
 ...</pre>
     </div>
     <figure>
-      <img class="bg-preview" src="../res/stage/01/background.png" alt="Fond du stage 01">
+      <img class="bg-preview" src="res/stage/test_combat/background.png" alt="Fond du stage de test">
       <figcaption><code>background.png</code> : 240×360 px = 10×15 cases de 24 px. Affiché tel quel ; c'est le
         <code>.pmdmap</code> qui dit où sont les murs et l'eau.</figcaption>
     </figure>
@@ -234,7 +232,7 @@ terrain
     <li><b>Instantané</b> du roster (pour « Recommencer »).</li>
     <li><b>Terrain</b> : lit le <code>.pmdmap</code> (murs <code>#</code> et eau <code>~</code> = infranchissables).</li>
     <li><b>Fond</b> : charge <code>background.png</code> et vérifie qu'il fait bien largeur×24 par hauteur×24 px.</li>
-    <li><b>Carte</b> : crée l'entité carte et <b>une entité par case</b> (150 pour le stage 01).</li>
+    <li><b>Carte</b> : crée l'entité carte et <b>une entité par case</b> (150 pour le stage de test).</li>
   </ol>
   <p><b>Combat</b> (<code>CombatStage::load</code>) :</p>
   <ol start="6">
@@ -264,7 +262,7 @@ terrain
     <span class="k">enum class</span> Kind { Move, Attack } kind;   <span class="c">// bleu ou rouge</span>
 };</pre>
 
-  <h3>Les entités au début du stage 01</h3>
+  <h3>Les entités au début du stage de test</h3>
   <div class="grid-3">
     <div class="card"><div class="count">1 + 150</div>la carte et ses cases</div>
     <div class="card"><div class="count">4 + 14</div>nos pokémon et leurs attaques <span class="tag ally">Playable</span></div>
@@ -274,8 +272,8 @@ terrain
     c'est ce qui permet de tout détruire d'un coup à la fin, sans toucher au roster.</p>
 
   <figure>
-    <img src="apercu_combat.png" alt="Le stage 01 en jeu">
-    <figcaption>Le stage 01 en jeu : panneau des alliés à gauche, carte au milieu, panneau des ennemis à droite.</figcaption>
+    <img src="apercu_combat.png" alt="Le stage de test en jeu">
+    <figcaption>Le stage de test (<code>test_combat</code>) en jeu : panneau des alliés à gauche, carte au milieu, panneau des ennemis à droite.</figcaption>
   </figure>
 
   <!-- ===================================================================== -->
@@ -327,11 +325,13 @@ terrain
     <tr><th>Dossier</th><th>Contenu</th></tr>
     <tr><td><code>res/data/</code></td><td><code>pokemon.json</code>, <code>moves.json</code>, <code>new_game.json</code></td></tr>
     <tr><td><code>res/pokemon/XXXX/</code></td><td>portrait (planche d'expressions) et <code>sprite/</code> (animations + <code>AnimData.xml</code>), XXXX = numéro de Pokédex</td></tr>
-    <tr><td><code>res/stage/XX/</code></td><td><code>map.json</code> (avec son <code>"type"</code>), <code>background.png</code>, <code>background.pmdmap</code> ; <code>00_intro</code> = la cinématique d'exemple, <code>01</code> = le combat</td></tr>
+    <tr><td><code>res/stage/XX/</code></td><td><code>map.json</code> (avec son <code>"type"</code>), <code>background.png</code>, <code>background.pmdmap</code> ; <code>01_intro</code> = la cinématique d'entrée du stage 1 (la grotte), <code>01</code> = son combat (Ramboum et 3 Racaillou) ; <code>test_intro</code> et <code>test_combat</code> ne servent qu'aux tests</td></tr>
     <tr><td><code>res/font/</code></td><td>la police de l'interface</td></tr>
     <tr><td><code>res/tools/MapMaker/</code></td><td>l'éditeur de fonds de carte</td></tr>
     <tr><td><code>src/</code>, <code>include/pe/</code></td><td>le code ; les composants sont dans <code>include/pe/components/</code></td></tr>
   </table>
 </main>
+
+<footer class="credits">Sprites et portraits des pokémon : <a href="https://sprites.pmdcollab.org/" target="_blank" rel="noopener">PMDCollab</a> (PMD Sprite Repository), merci aux artistes de la communauté.</footer>
 </body>
 </html>
