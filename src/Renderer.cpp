@@ -1,6 +1,7 @@
 #include "pe/Renderer.hpp"
 
 #include "pe/AnimationHelper.hpp"
+#include "pe/CursorHelper.hpp"
 #include "pe/MovementHelper.hpp"
 #include "pe/Resources.hpp"
 #include "pe/components/ActionComponents.hpp"
@@ -11,6 +12,7 @@
 #include "pe/components/StageComponents.hpp"
 
 #include <SFML/Graphics/CircleShape.hpp>
+#include <SFML/Graphics/ConvexShape.hpp>
 #include <SFML/Graphics/RectangleShape.hpp>
 #include <SFML/Graphics/Sprite.hpp>
 #include <SFML/Graphics/VertexArray.hpp>
@@ -141,14 +143,14 @@ void drawPathPreview(entt::registry& registry, sf::RenderTarget& target)
     }
 }
 
-void drawCursor(entt::registry& registry, sf::RenderTarget& target)
+void drawTileFrames(entt::registry& registry, sf::RenderTarget& target)
 {
     const MapInfo* map = findMap(registry);
     if (!map) {
         return;
     }
     const float ts = static_cast<float>(map->tileSize);
-    const auto& mouse = registry.ctx().get<MouseInfo>();
+    const auto& mouse = CursorHelper::get(registry);
 
     // Cadre jaune : l'allie selectionne (pas pendant sa marche) ; cadre rouge : la cible verrouillee.
     for (auto [entity, info] : registry.view<PokemonInfo, Selected>(entt::exclude<Walking>).each()) {
@@ -275,6 +277,32 @@ void drawDebugOverlay(entt::registry& registry, sf::RenderTarget& target)
         grid.append({{w, y * ts}, color});
     }
     target.draw(grid);
+}
+
+void drawCursor(entt::registry& registry, sf::RenderTarget& target)
+{
+    // Une fleche classique, pointe sur la position du curseur. Elle n'est pas convexe :
+    // deux morceaux convexes (la tete, la queue), d'abord avec leur contour sombre, puis en blanc
+    // par-dessus pour effacer le contour a la jointure.
+    static const std::vector<std::vector<sf::Vector2f>> kParts = {
+        {{0.f, 0.f}, {0.f, 17.f}, {4.f, 13.f}, {7.f, 12.f}, {12.f, 12.f}}, // tete
+        {{4.f, 13.f}, {7.f, 20.f}, {10.f, 19.f}, {7.f, 12.f}},              // queue
+    };
+    const sf::Vector2f position(CursorHelper::get(registry).pixel);
+    target.setView(target.getDefaultView());
+    for (const float outline : {1.5f, 0.f}) {
+        for (const auto& points : kParts) {
+            sf::ConvexShape part(points.size());
+            for (std::size_t i = 0; i < points.size(); ++i) {
+                part.setPoint(i, points[i]);
+            }
+            part.setFillColor(sf::Color::White);
+            part.setOutlineColor(sf::Color(20, 20, 28));
+            part.setOutlineThickness(outline);
+            part.setPosition(position);
+            target.draw(part);
+        }
+    }
 }
 
 } // namespace pe::Renderer

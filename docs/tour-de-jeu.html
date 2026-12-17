@@ -41,7 +41,7 @@
 
 <main class="page">
   <h1>Un tour de combat</h1>
-  <p class="lead">Ce qui se passe dans un <b>stage de combat</b> (<code>"type": "combat"</code>), entre un clic et la fin
+  <p class="lead">Ce qui se passe dans un <b>stage de combat</b> (<code>"type": "combat"</code>), entre un « Accept » et la fin
     du tour : la machine à états de chaque pokémon, les cases bleues et rouges, la prévision, le calcul des dégâts, la
     riposte, le KO, le passage à la phase suivante, puis les conditions de victoire et de défaite. Tout ce qui suit est
     dans <code>src/CombatStage.cpp</code> et les helpers qu'il appelle ; les stages cinématiques n'en utilisent rien
@@ -50,7 +50,7 @@
   <h2>Trois couches qui ne se mélangent pas</h2>
   <table class="layers">
     <tr><th>Couche</th><th>Question</th><th>Où</th><th>Quand ça change</th></tr>
-    <tr><td>Règles</td><td>Que peut-il encore faire ? Combien de dégâts ?</td><td><code>ActionStateMachine</code>, <code>ActionStateHelper</code>, <code>AttackHelper</code></td><td>instantanément, au clic</td></tr>
+    <tr><td>Règles</td><td>Que peut-il encore faire ? Combien de dégâts ?</td><td><code>ActionStateMachine</code>, <code>ActionStateHelper</code>, <code>AttackHelper</code></td><td>instantanément, à l'<code>Accept</code></td></tr>
     <tr><td>Affichage</td><td>Quelle image montrer ?</td><td><code>Animator</code>, <code>AnimationHelper</code>, <code>Renderer</code></td><td>image par image, dans <code>update(dt)</code></td></tr>
     <tr><td>Blocage</td><td>Le joueur peut-il cliquer ?</td><td>tag <code>BlocksInput</code>, <code>InputLock</code></td><td>tant que quelque chose doit être vu jusqu'au bout</td></tr>
   </table>
@@ -58,17 +58,17 @@
     rend tout testable sans fenêtre. Les animations montrent ensuite ce qui s'est passé.</p>
 
   <!-- ===================================================================== -->
-  <h2><span class="step-no">1</span>Du clic à l'action</h2>
+  <h2><span class="step-no">1</span>De « Accept » à l'action</h2>
   <div class="flow">
-    <div class="box"><b>handleEvents</b><span>événement SFML « clic gauche »</span></div>
+    <div class="box"><b>handleInputEvent</b><span>notre événement <code>Accept</code> (clic gauche, Entrée ou A)</span></div>
     <div class="arrow">→</div>
-    <div class="box"><b>MouseHelper::onLeftClick</b><span>sur un panneau ou sur la carte ?</span></div>
+    <div class="box"><b>CursorHelper::onAccept</b><span>le curseur est-il sur un panneau ou sur la carte ?</span></div>
     <div class="arrow">→</div>
     <div class="box"><b>Interface::hitTest</b><span>panneau : attaque à équiper, bouton Attaquer</span></div>
     <div class="arrow">ou</div>
     <div class="box"><b>ActionStateHelper::handleClick</b><span>carte : c'est la machine à états qui décide</span></div>
   </div>
-  <p>La souris ne contient <b>aucune règle</b>. Le clic droit (ou Échap) appelle <code>handleCancel</code>. Toutes ces
+  <p>Le jeu ne voit jamais un clic ni une touche : il reçoit nos événements (voir <a href="architecture.html#entrees">Les entrées</a>, partie 1). Le curseur ne contient <b>aucune règle</b>. <code>Cancel</code> (clic droit, Échap ou B) appelle <code>handleCancel</code>. Toutes ces
     entrées passent d'abord par <code>ActionStateHelper::inputEnabled</code> :</p>
 <pre>inputEnabled = phase joueur  &amp;&amp;  stage pas terminé  &amp;&amp;  !InputLock::isLocked(registry)</pre>
   <p>Le survol, les panneaux et la caméra, eux, marchent toujours.</p>
@@ -87,7 +87,7 @@
       <path class="edge" d="M180,115 C230,70 260,55 305,50" marker-end="url(#arr)"/>
       <text class="lbl k" x="200" y="62">moveTo</text>
       <path class="edge back" d="M320,80 C280,120 230,140 182,140" marker-end="url(#arr)"/>
-      <text class="lbl" x="30" y="86">cancelMove (clic droit) ⤶</text>
+      <text class="lbl" x="30" y="86">cancelMove (Cancel) ⤶</text>
       <path class="edge" d="M455,50 C510,55 540,75 590,102" marker-end="url(#arr)"/>
       <text class="lbl k" x="470" y="40">attack / endTurn</text>
       <path class="edge" d="M180,135 C320,230 450,230 580,140" marker-end="url(#arr)"/>
@@ -97,11 +97,11 @@
   </div>
   <p>Attaquer n'est pas un état qui dure : on passe directement à <b>End</b>. Chaque action vérifie elle-même si elle est
     permise (<code>canMove</code>, <code>canAttack</code>, <code>canAttackTarget</code>, <code>canEnd</code>) : l'IA
-    ennemie pourra appeler les mêmes fonctions sans passer par la souris.</p>
+    ennemie pourra appeler les mêmes fonctions sans passer par le curseur.</p>
 
-  <h3>Ce que fait un clic sur la carte</h3>
+  <h3>Ce que fait Accept sur la carte</h3>
   <table>
-    <tr><th>Situation</th><th>Clic sur</th><th>Effet</th></tr>
+    <tr><th>Situation</th><th>Accept sur</th><th>Effet</th></tr>
     <tr><td>rien de sélectionné</td><td>un allié qui n'a pas fini</td><td>sélection (tag <code>Selected</code>, petit saut Hop) + portées</td></tr>
     <tr><td>sélectionné, Idle</td><td>une case bleue libre</td><td><code>moveTo</code> : il marche jusqu'à la case, puis → Moved</td></tr>
     <tr><td>sélectionné, Idle ou Moved</td><td>un ennemi attaquable, pas encore ciblé</td><td>il devient la cible (tag <code>Targeted</code>), prévision à droite</td></tr>
@@ -110,7 +110,7 @@
     <tr><td>sélectionné</td><td>un autre allié disponible</td><td>change de sélection (l'ancien garde son état)</td></tr>
     <tr><td>sélectionné</td><td>ailleurs</td><td>désélection</td></tr>
   </table>
-  <p>Clic droit : retire d'abord la cible ; sinon annule le déplacement (retour à la case d'origine) ; sinon désélectionne.</p>
+  <p><code>Cancel</code> : retire d'abord la cible ; sinon annule le déplacement (retour à la case d'origine) ; sinon désélectionne.</p>
 
   <!-- ===================================================================== -->
   <h2><span class="step-no">3</span>Les cases bleues et rouges</h2>
@@ -148,17 +148,17 @@
     </div>
     <figure>
       <img src="apercu_deplacement.png" alt="Flèche de chemin et marche">
-      <figcaption>Ouisticram sélectionné : la flèche suit la souris. Gobou, lui, est en train de marcher.</figcaption>
+      <figcaption>Ouisticram sélectionné : la flèche suit le curseur. Gobou, lui, est en train de marcher.</figcaption>
     </figure>
   </div>
 
   <h3>La marche : une action qui dure plusieurs images</h3>
   <ul class="timeline">
-    <li class="lock"><b>clic sur une case bleue → moveTo</b> : vérifie, calcule le chemin, pose <code>Walking</code> et
+    <li class="lock"><b>Accept sur une case bleue → moveTo</b> : vérifie, calcule le chemin, pose <code>Walking</code> et
       prend un verrou (<code>InputLock::acquire</code>). <b>Ni la case ni l'état ne changent.</b></li>
     <li><b>images suivantes</b> : la boucle tourne normalement. <code>MovementHelper::update(dt)</code> (partie commune
       de la boucle) avance le pokémon (10 cases/s, <code>MovementRules.hpp</code>), le tourne vers la case suivante et
-      joue Walk. Les clics sont ignorés.</li>
+      joue Walk. Les <code>Accept</code> et <code>Cancel</code> sont ignorés.</li>
     <li><b>dernière case → finishWalk</b> (commun) : <code>PokemonInfo::tile</code> change, retour à Idle, verrou libéré,
       et pose de l'événement <code>WalkFinished { from }</code>.</li>
     <li><b>CombatStage::consumeArrivals</b> (combat) : consomme <code>WalkFinished</code> et appelle
@@ -166,13 +166,13 @@
   </ul>
   <p>Pas de thread ni de fonction de rappel stockée : ce sont des composants qui durent plusieurs images. La marche est
     <b>commune</b> aux deux types de stage ; seul le passage à Moved est propre au combat (une cinématique retire
-    simplement les <code>WalkFinished</code>). Clic droit après l'arrivée : retour instantané à la case de départ.</p>
+    simplement les <code>WalkFinished</code>). <code>Cancel</code> après l'arrivée : retour instantané à la case de départ.</p>
 
   <!-- ===================================================================== -->
-  <h2><span class="step-no">4</span>Viser : deux clics et une prévision</h2>
+  <h2><span class="step-no">4</span>Viser : deux « Accept » et une prévision</h2>
   <p>Survoler un ennemi attaquable affiche déjà la <b>prévision</b> dans le panneau droit (<code>AttackHelper::forecast</code>) :
-    dégâts, chance de toucher, PV restants, riposte prévue. Le premier clic sur l'ennemi le <b>verrouille</b> comme cible,
-    le deuxième clic (ou le bouton Attaquer) lance l'attaque. Rapide, et pas d'attaque par erreur.</p>
+    dégâts, chance de toucher, PV restants, riposte prévue. Le premier <code>Accept</code> sur l'ennemi le <b>verrouille</b> comme cible,
+    le deuxième (ou <code>Accept</code> sur le bouton Attaquer) lance l'attaque. Rapide, et pas d'attaque par erreur.</p>
   <figure>
     <img src="apercu_combat.png" alt="Prévision de combat">
     <figcaption>Ouisticram déplacé, Flammèche équipée (portée 1-2), Ratentif ciblé : 6 dégâts, pas de riposte
@@ -231,7 +231,7 @@
       (elle marche et un dialogue est ouvert…), et la fin de l'une ne libère pas le verrou de l'autre.</li>
     <li>Qui l'utilise aujourd'hui : la <b>marche</b>, et toute animation jouée avec <code>AnimWait::Yes</code>
       (la chute au KO). Le petit saut (Hop) de la sélection est joué avec <code>AnimWait::No</code> : il ne bloque pas.</li>
-    <li><b>Une réplique de dialogue</b> (<code>DialogueHelper::open</code>) prend aussi un verrou : tant qu'elle est ouverte, rien ne bouge en dessous (clics, phases, fin du combat). Entrée ou un clic la ferme, et le clic ne sélectionne rien.</li>
+    <li><b>Une réplique de dialogue</b> (<code>DialogueHelper::open</code>) prend aussi un verrou : tant qu'elle est ouverte, rien ne bouge en dessous (actions du joueur, phases, fin du combat). <code>Accept</code> la ferme, et ne sélectionne rien dessous.</li>
     <li>Demain : l'animation d'une attaque… sans toucher à la règle.</li>
   </ul>
 
@@ -263,7 +263,7 @@
     <li>Condition atteinte : <code>StageState::outcome</code> est posé et <code>running</code> passe à faux — on
       <b>sort de la boucle du stage</b>.</li>
     <li><code>showStageResult</code> affiche alors « Victoire ! » (bouton <b>Continuer</b>) ou « Défaite… » (bouton
-      <b>Recommencer</b>) et attend le clic. Recommencer restaure l'instantané du roster pris au chargement et relance le
+      <b>Recommencer</b>) et attend <code>Accept</code> sur le bouton. Recommencer restaure l'instantané du roster pris au chargement et relance le
       même stage.</li>
   </ul>
   <figure>

@@ -4,7 +4,7 @@
 #include "pe/AttackHelper.hpp"
 #include "pe/InputLock.hpp"
 #include "pe/MovementHelper.hpp"
-#include "pe/MouseHelper.hpp"
+#include "pe/CursorHelper.hpp"
 #include "pe/RangeHelper.hpp"
 #include "pe/components/MapComponents.hpp"
 #include "pe/components/MovementComponents.hpp"
@@ -237,7 +237,7 @@ void handleClick(entt::registry& registry, entt::entity tile)
         return;
     }
 
-    const entt::entity clicked = MouseHelper::pokemonOnTile(registry, tile);
+    const entt::entity clicked = CursorHelper::pokemonOnTile(registry, tile);
     const entt::entity current = selected(registry);
     const bool clickedAvailableAlly =
         clicked != entt::null && registry.all_of<Playable>(clicked) && stateOf(registry, clicked) != ActionState::End;

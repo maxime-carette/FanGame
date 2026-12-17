@@ -42,21 +42,37 @@ $env:GIT_CONFIG_COUNT="1"; $env:GIT_CONFIG_KEY_0="http.sslBackend"; $env:GIT_CON
 .\build\Debug\PokemonEmblem.exe
 ```
 
-Le jeu commence par le stage 1, la grotte : une cinématique d'entrée avec des répliques de dialogue (`res/stage/01_intro`), puis le combat contre Ramboum et trois Racaillou (`res/stage/01`). On part avec Gobou, Ouisticram et Brindibou ; Évoli rejoindra l'équipe plus tard. Pendant un dialogue, **Entrée** ou un **clic** affiche tout le texte, puis passe à la réplique suivante. La fenêtre a une taille fixe (1280×720).
+Le jeu commence par le stage 1, la grotte : une cinématique d'entrée avec des répliques de dialogue (`res/stage/01_intro`), puis le combat contre Ramboum et trois Racaillou (`res/stage/01`). On part avec Gobou, Ouisticram et Brindibou ; Évoli rejoindra l'équipe plus tard. La fenêtre a une taille fixe (1280×720).
 
 Les stages `res/stage/test_intro` et `res/stage/test_combat` (avec le roster de test `res/data/test_new_game.json`, qui contient Évoli) ne servent qu'aux tests.
 
-- Clic gauche sur un de tes pokémon (ombre bleue) : il est sélectionné (panneau gauche). Bleu = déplacement, rouge = portée de l'attaque équipée.
-- Clic sur une attaque dans le panneau gauche : elle devient l'attaque équipée (utilisée aussi pour riposter).
-- Clic sur une case bleue : il s'y déplace (il peut encore attaquer). Clic droit : annuler le déplacement.
-- Survol d'un ennemi à portée : prévision du combat dans le panneau droit. 1er clic sur l'ennemi : il devient la cible ;
-  2e clic (ou bouton Attaquer) : attaque. Clic droit : retirer la cible.
-- Clic sur ton pokémon sélectionné : il passe son tour (grisé).
+### Les commandes
+
+Le jeu se joue au clavier, à la souris ou à la manette (Xbox), et on peut passer de l'un à l'autre à tout moment. Le jeu dessine son propre curseur : la souris le déplace, et les flèches, la croix ou le stick gauche le font glisser de la même façon.
+
+| Action | Clavier | Souris | Manette |
+|---|---|---|---|
+| Valider (`Accept`) | Entrée, Espace | clic gauche | A |
+| Annuler (`Cancel`) | Échap, Retour arrière | clic droit | B |
+| Déplacer le curseur | flèches | mouvement | croix, stick gauche |
+| Zoom | + / − | molette | gâchettes RT / LT |
+| Grille de debug | F1 | — | View |
+
+Le détail est dans la partie « Les entrées » de [docs/architecture.html](docs/architecture.html).
+
+### Jouer un combat
+
+- Valider sur un de tes pokémon (ombre bleue) : il est sélectionné (panneau gauche). Bleu = déplacement, rouge = portée de l'attaque équipée.
+- Valider sur une attaque dans le panneau gauche : elle devient l'attaque équipée (utilisée aussi pour riposter).
+- Valider sur une case bleue : il s'y déplace (il peut encore attaquer). Annuler : revenir avant le déplacement.
+- Curseur sur un ennemi à portée : prévision du combat dans le panneau droit. 1re validation sur l'ennemi : il devient la cible ;
+  2e validation (ou bouton Attaquer) : attaque. Annuler : retirer la cible.
+- Valider sur ton pokémon sélectionné : il passe son tour (grisé).
 - Quand tes pokémon ont tous joué : phase ennemie (les ennemis ne font rien pour l'instant), puis tour suivant.
 - Tous les ennemis KO : victoire, puis bouton Continuer. Tous tes pokémon KO : défaite, puis bouton Recommencer (le combat repart dans l'état du début).
+- Curseur au bord de la zone de carte : la caméra défile.
+- Pendant un dialogue : valider affiche tout le texte, puis passe à la réplique suivante.
 - Mets une police `.ttf` ou `.otf` dans `res/font/` pour afficher le texte des panneaux.
-- Souris au bord de la zone de carte : la caméra défile. Molette : zoom.
-- F1 : grille + murs/eau du terrain par-dessus le fond.
 
 ## Tests
 

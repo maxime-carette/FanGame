@@ -2,8 +2,8 @@
 
 #include "pe/ActionStateHelper.hpp"
 #include "pe/CameraHelper.hpp"
+#include "pe/CursorHelper.hpp"
 #include "pe/InputLock.hpp"
-#include "pe/MouseHelper.hpp"
 #include "pe/MovementHelper.hpp"
 #include "pe/PhaseHelper.hpp"
 #include "pe/PokemonFactory.hpp"
@@ -17,8 +17,6 @@
 #include "pe/components/MovementComponents.hpp"
 #include "pe/components/PokemonComponents.hpp"
 #include "pe/components/StageComponents.hpp"
-
-#include <SFML/Window/Mouse.hpp>
 
 #include <stdexcept>
 #include <string>
@@ -108,21 +106,20 @@ void load(entt::registry& registry, const std::vector<entt::entity>& roster, con
     PhaseHelper::startPlayerPhase(registry);
 }
 
-void handleEvent(entt::registry& registry, sf::RenderWindow& window, const sf::Event& event)
+void handleEvent(entt::registry& registry, sf::Vector2u windowSize, const InputEvent& event)
 {
-    if (const auto* click = event.getIf<sf::Event::MouseButtonPressed>()) {
-        MouseHelper::update(registry, window, click->position);
-        if (click->button == sf::Mouse::Button::Left) {
-            MouseHelper::onLeftClick(registry, window);
-        } else if (click->button == sf::Mouse::Button::Right) {
-            MouseHelper::onRightClick(registry);
-        }
-    } else if (const auto* wheel = event.getIf<sf::Event::MouseWheelScrolled>()) {
-        CameraHelper::zoomAt(registry, wheel->delta);
-    } else if (const auto* key = event.getIf<sf::Event::KeyPressed>()) {
-        if (key->code == sf::Keyboard::Key::Escape) {
-            MouseHelper::onRightClick(registry);
-        }
+    switch (event.type) {
+    case InputEvent::Type::Accept:
+        CursorHelper::onAccept(registry, windowSize); // panneau ou carte, la ou est le curseur
+        break;
+    case InputEvent::Type::Cancel:
+        ActionStateHelper::handleCancel(registry);
+        break;
+    case InputEvent::Type::Zoom:
+        CameraHelper::zoomAt(registry, event.zoom);
+        break;
+    default:
+        break; // CursorMove, ToggleDebug et Quit sont traites par la partie commune (Game.cpp)
     }
 }
 
@@ -192,8 +189,8 @@ void update(entt::registry& registry, sf::RenderWindow& window, float dt)
     CameraHelper::update(registry, window, dt);
     consumeArrivals(registry);
     PhaseHelper::update(registry);
-    // A chaque frame : la camera peut bouger alors que la souris reste immobile.
-    MouseHelper::update(registry, window, sf::Mouse::getPosition(window));
+    // A chaque frame : la camera peut bouger alors que le curseur reste immobile.
+    CursorHelper::refresh(registry, window.getSize());
     MovementHelper::updatePreview(registry); // fleche vers la case survolee
     checkConditions(registry);
 }
@@ -203,7 +200,7 @@ void renderUnderPokemons(entt::registry& registry, sf::RenderTarget& target)
     Renderer::drawBonusMarkers(registry, target);
     Renderer::drawTileRanges(registry, target);
     Renderer::drawPathPreview(registry, target);
-    Renderer::drawCursor(registry, target);
+    Renderer::drawTileFrames(registry, target);
 }
 
 void renderOverPokemons(entt::registry& registry, sf::RenderTarget& target)

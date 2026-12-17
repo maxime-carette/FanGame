@@ -17,6 +17,7 @@ int main(int /*argc*/, char** argv)
 
         sf::RenderWindow window;
         entt::registry registry;
+        pe::InputManager input; // clavier, souris, manette -> nos evenements (Accept, Cancel, CursorMove...)
 
         pe::initLibraries(registry, window);
         const auto roster = pe::createNewGame(registry);
@@ -24,13 +25,13 @@ int main(int /*argc*/, char** argv)
         // En dur en attendant un fichier de scenario.
         // (res/stage/test_intro et res/stage/test_combat ne servent qu'aux tests.)
         // Stage 1 : la grotte. La cinematique d'entree, puis le combat contre Ramboum.
-        if (pe::runStage(registry, window, roster, "res/stage/01_intro/map.json") == pe::StageChoice::Quit) {
+        if (pe::runStage(registry, window, input, roster, "res/stage/01_intro/map.json") == pe::StageChoice::Quit) {
             return 0;
         }
         // Defaite -> "Recommencer" : le roster est restaure, on relance le meme combat.
         pe::StageChoice choice = pe::StageChoice::Retry;
         while (choice == pe::StageChoice::Retry) {
-            choice = pe::runStage(registry, window, roster, "res/stage/01/map.json");
+            choice = pe::runStage(registry, window, input, roster, "res/stage/01/map.json");
         }
     } catch (const std::exception& e) {
         std::cerr << "Erreur : " << e.what() << '\n';

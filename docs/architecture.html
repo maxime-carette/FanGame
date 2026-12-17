@@ -43,16 +43,17 @@
   <span class="file-label">src/main.cpp</span>
 <pre><span class="t">sf::RenderWindow</span> window;
 <span class="t">entt::registry</span> registry;            <span class="c">// toutes les entités et tous les objets globaux du jeu</span>
+<span class="t">pe::InputManager</span> input;              <span class="c">// clavier, souris, manette -> nos événements (voir « Les entrées »)</span>
 
 pe::initLibraries(registry, window);
 <span class="k">const auto</span> roster = pe::createNewGame(registry);
 
 <span class="c">// En dur en attendant un fichier de scénario. Stage 1 : la cinématique d'entrée, puis le combat.</span>
-<span class="k">if</span> (pe::runStage(registry, window, roster, <span class="s">"res/stage/01_intro/map.json"</span>) == pe::StageChoice::Quit) {
+<span class="k">if</span> (pe::runStage(registry, window, input, roster, <span class="s">"res/stage/01_intro/map.json"</span>) == pe::StageChoice::Quit) {
     <span class="k">return</span> 0;
 }
 <span class="c">// Défaite -> "Recommencer" : le roster est restauré, on relance le même combat.</span>
-<span class="k">while</span> (pe::runStage(registry, window, roster, <span class="s">"res/stage/01/map.json"</span>) == pe::StageChoice::Retry) {
+<span class="k">while</span> (pe::runStage(registry, window, input, roster, <span class="s">"res/stage/01/map.json"</span>) == pe::StageChoice::Retry) {
 }</pre>
   <p><code>runStage</code> enchaîne <code>loadStage</code> → <code>stageLoop</code> → (écran de fin pour un combat) →
     <code>unloadStage</code>, et renvoie le choix du joueur : <code>Continue</code>, <code>Retry</code> ou <code>Quit</code>.</p>
@@ -80,9 +81,9 @@ pe::initLibraries(registry, window);
   <table>
     <tr><th></th><th>Commun</th><th>Combat</th><th>Cinématique</th></tr>
     <tr><td>Chargement</td><td>fond + terrain, carte + cases, caméra, instantané du roster</td><td>bonus, spawns, ennemis, conditions de fin</td><td>acteurs, file du script</td></tr>
-    <tr><td>Entrées</td><td>fermer la fenêtre, F1</td><td>clics carte / panneaux, molette</td><td>aucune</td></tr>
-    <tr><td><code>update</code></td><td>marches, animations, fondu</td><td>caméra, phases, souris, flèche, conditions</td><td>la file du script</td></tr>
-    <tr><td>Dessin</td><td>fond, pokémon, fondu</td><td>bonus, portées, flèche, curseur, panneaux</td><td>rien de plus (panneaux vides)</td></tr>
+    <tr><td>Entrées</td><td><code>Quit</code>, <code>ToggleDebug</code>, <code>CursorMove</code>, <code>Accept</code> sur une réplique</td><td><code>Accept</code> (carte ou panneaux), <code>Cancel</code>, <code>Zoom</code></td><td>aucune</td></tr>
+    <tr><td><code>update</code></td><td>marches, animations, fondu</td><td>caméra, phases, survol du curseur, flèche, conditions</td><td>la file du script</td></tr>
+    <tr><td>Dessin</td><td>fond, pokémon, réplique, fondu, curseur</td><td>bonus, portées, flèche, cadres de case, panneaux</td><td>rien de plus (panneaux vides)</td></tr>
     <tr><td>Fin</td><td>—</td><td>une condition atteinte</td><td>script terminé</td></tr>
   </table>
   <p><b>Une seule boucle</b> (<code>stageLoop</code> dans <code>src/Game.cpp</code>) : chacune de ses trois étapes fait
@@ -121,7 +122,6 @@ pe::initLibraries(registry, window);
     <tr><td>CombatConditions</td><td>Conditions de victoire / défaite du combat en cours</td><td>lues à chaque combat</td></tr>
     <tr><td>CinematicScript</td><td>La file de commandes de la cinématique en cours</td><td>lue à chaque cinématique</td></tr>
     <tr><td>StageResources</td><td>L'image de fond du stage</td><td>libérée à la fin du stage</td></tr>
-    <tr><td>MouseInfo</td><td>Case et pokémon survolés</td><td>remis à zéro à chaque stage</td></tr>
     <tr><td>LastCombat</td><td>Résultat du dernier échange, pour l'interface</td><td>remis à zéro à chaque stage</td></tr>
   </table>
 
@@ -263,10 +263,11 @@ terrain
 };</pre>
 
   <h3>Les entités au début du stage de test</h3>
-  <div class="grid-3">
+  <div class="grid-2">
     <div class="card"><div class="count">1 + 150</div>la carte et ses cases</div>
     <div class="card"><div class="count">4 + 14</div>nos pokémon et leurs attaques <span class="tag ally">Playable</span></div>
     <div class="card"><div class="count">3 + 6</div>les Ratentif et leurs attaques <span class="tag enemy">StageEntity</span></div>
+    <div class="card"><div class="count">1</div>le curseur du jeu <span class="tag temp">toujours là</span> (créé par <code>initData</code>, jamais détruit)</div>
   </div>
   <p>Tout ce que le stage crée (carte, cases, ennemis et leurs attaques, caméra) porte le tag <code>StageEntity</code> :
     c'est ce qui permet de tout détruire d'un coup à la fin, sans toucher au roster.</p>
@@ -284,25 +285,26 @@ terrain
   <div class="grid-3">
     <div class="card">
       <h3>handleEvents</h3>
-      Commun : fermer la fenêtre, <code>F1</code> (grille de debug), <b>Entrée ou clic</b> quand une réplique est ouverte (<code>DialogueHelper::confirm</code> ; l'événement ne va pas plus loin).<br>
-      Combat : clics gauche / droit, molette (zoom), <code>Échap</code>.<br>
+      D'abord <code>input.collect</code> : le matériel devient nos événements (voir <a href="#entrees">Les entrées</a>).<br>
+      Commun : <code>Quit</code>, <code>ToggleDebug</code>, <code>CursorMove</code> (l'entité curseur), <code>Accept</code> quand une réplique est ouverte (<code>DialogueHelper::confirm</code> ; l'événement ne va pas plus loin).<br>
+      Combat : <code>Accept</code> (carte ou panneaux), <code>Cancel</code>, <code>Zoom</code>.<br>
       Cinématique : rien.
     </div>
     <div class="card">
       <h3>update(dt)</h3>
       Commun : marches (<code>Walking</code>), animations, fondu, texte qui défile (<code>DialogueHelper::update</code>).<br>
-      Combat : caméra, arrivées de marche, phases, souris, flèche, conditions de fin.<br>
+      Combat : caméra, arrivées de marche, phases, survol du curseur, flèche, conditions de fin.<br>
       Cinématique : la file du script.
     </div>
     <div class="card">
       <h3>render</h3>
-      Commun : fond, pokémon, boîte de dialogue (<code>drawDialogue</code>), fondu.<br>
-      Combat : bonus, cases bleues / rouges, flèche, curseur (sous les pokémon) ; panneaux (par-dessus).
+      Commun : fond, pokémon, boîte de dialogue (<code>drawDialogue</code>), fondu, et le curseur par-dessus tout (<code>drawCursor</code>).<br>
+      Combat : bonus, cases bleues / rouges, flèche, cadres de case (sous les pokémon) ; panneaux (par-dessus).
     </div>
   </div>
   <p>La boucle s'arrête quand <code>StageState::running</code> passe à faux : condition de fin d'un combat, script
-    terminé, ou fenêtre fermée. Pour un combat, <code>showStageResult</code> affiche ensuite « Victoire ! » ou
-    « Défaite… » et attend le clic sur Continuer ou Recommencer.</p>
+    terminé, ou <code>Quit</code> (fenêtre fermée). Pour un combat, <code>showStageResult</code> affiche ensuite « Victoire ! » ou
+    « Défaite… » et attend <code>Accept</code> sur Continuer ou Recommencer.</p>
   <figure>
     <img src="apercu_fin_combat.png" alt="Écran de fin de combat">
     <figcaption>L'écran de fin d'un combat, par-dessus la dernière image du stage.</figcaption>
@@ -318,6 +320,91 @@ terrain
     <li>Commun : détruit toutes les entités <code>StageEntity</code> (carte, cases, ennemis, figurants, caméra) et libère
       le fond ; nos pokémon quittent la carte (<code>tile = null</code>) et repassent en Idle, face au bas. Le roster est
       prêt pour le stage suivant.</li>
+  </ul>
+
+  <!-- ===================================================================== -->
+  <h2 id="entrees">Les entrées : clavier, souris, manette</h2>
+  <p>Le jeu ne lit <b>jamais</b> le matériel lui-même. Aucun fichier, sauf un, ne parle de clic gauche, de touche F1 ou
+    de bouton A : une seule classe, <code>InputManager</code>, créée dans <code>main</code>, traduit tout ce qui arrive
+    en <b>nos propres événements</b>. Le reste du code les récupère avec <code>input.poll()</code>, comme
+    <code>window.pollEvent()</code>, et ne réagit qu'à eux.</p>
+
+  <div class="flow">
+    <div class="box"><b>Le matériel</b><span>clavier, souris, manette</span></div>
+    <div class="arrow">→</div>
+    <div class="box"><b>InputManager::collect</b><span>une fois par image : lit tout, remplit la file</span></div>
+    <div class="arrow">→</div>
+    <div class="box"><b>input.poll()</b><span>Accept, Cancel, CursorMove…</span></div>
+    <div class="arrow">→</div>
+    <div class="box"><b>handleInputEvent</b><span>partie commune, puis le type de stage</span></div>
+  </div>
+
+  <h3>Les six événements</h3>
+  <table>
+    <tr><th>Événement</th><th>Ce qu'il veut dire</th><th>Clavier</th><th>Souris</th><th>Manette (Xbox)</th></tr>
+    <tr><td><code>Accept</code></td><td>valider, là où est le curseur</td><td>Entrée, Espace</td><td>clic gauche</td><td>A</td></tr>
+    <tr><td><code>Cancel</code></td><td>annuler</td><td>Échap, Retour arrière</td><td>clic droit</td><td>B</td></tr>
+    <tr><td><code>CursorMove(position)</code></td><td>le curseur a bougé : sa nouvelle position</td><td>flèches</td><td>mouvement</td><td>croix, stick gauche</td></tr>
+    <tr><td><code>Zoom(crans)</code></td><td>rapprocher (+) ou éloigner (−) la caméra</td><td>+ / −</td><td>molette</td><td>gâchettes RT / LT</td></tr>
+    <tr><td><code>ToggleDebug</code></td><td>grille de debug</td><td>F1</td><td>—</td><td>View</td></tr>
+    <tr><td><code>Quit</code></td><td>la fenêtre est fermée</td><td colspan="3">bouton de fermeture de la fenêtre</td></tr>
+  </table>
+  <p>Les touches sont écrites en dur dans une table, en haut de <code>src/InputManager.cpp</code>. Changer une touche, ou
+    ajouter un appareil, ne touche qu'à ce fichier.</p>
+
+  <h3>Le curseur est une entité</h3>
+  <div class="grid-2">
+    <div>
+      <p>Le jeu dessine <b>son propre curseur</b> (une petite flèche blanche) et cache celui de Windows. C'est une
+        entité avec un composant <code>Cursor</code>, créée par <code>initData</code> et jamais détruite :</p>
+<pre><span class="k">struct</span> <span class="t">Cursor</span> {
+    <span class="t">sf::Vector2i</span> pixel;            <span class="c">// où il est (pixels de la fenêtre)</span>
+    <span class="t">entt::entity</span> hoveredTile;      <span class="c">// la case dessous (null sur un panneau)</span>
+    <span class="t">entt::entity</span> hoveredPokemon;
+};</pre>
+      <p>N'importe quel code peut demander où il est : <code>CursorHelper::get(registry)</code>. Les panneaux, la
+        flèche de chemin, le cadre de la case survolée et le défilement de la caméra le lisent tous.</p>
+    </div>
+    <div>
+      <p><b>Même comportement avec tous les appareils.</b> La souris le déplace, et les flèches, la croix ou le stick
+        le font <b>glisser</b> de la même façon, à vitesse constante (le stick selon son inclinaison). Dans tous les
+        cas, <code>InputManager</code> envoie <code>CursorMove</code> avec la nouvelle position, et c'est tout ce que le
+        jeu reçoit.</p>
+      <p>Le curseur va partout, panneaux compris : à la manette aussi, on équipe une attaque en allant dessus et en
+        appuyant sur A. Pousser le curseur au bord de la carte fait défiler la caméra, quel que soit l'appareil.</p>
+    </div>
+  </div>
+
+  <h3>Avant / après : fermer une réplique</h3>
+  <div>
+    <div>
+      <span class="file-label">avant : on lisait le matériel</span>
+<pre><span class="k">const auto</span>* key = event->getIf&lt;<span class="t">sf::Event::KeyPressed</span>&gt;();
+<span class="k">const auto</span>* click = event->getIf&lt;<span class="t">sf::Event::MouseButtonPressed</span>&gt;();
+<span class="k">const bool</span> enter = key &amp;&amp; (key->code == <span class="t">sf::Keyboard::Key</span>::Enter
+                    || key->scancode == <span class="t">sf::Keyboard::Scancode</span>::NumpadEnter);
+<span class="k">const bool</span> leftClick = click &amp;&amp; click->button == <span class="t">sf::Mouse::Button</span>::Left;
+<span class="k">if</span> (enter || leftClick) {
+    DialogueHelper::confirm(registry);
+}</pre>
+    </div>
+    <div>
+      <span class="file-label">après : on lit nos événements</span>
+<pre><span class="k">if</span> (DialogueHelper::isOpen(registry) &amp;&amp;
+    event.type == <span class="t">InputEvent::Type</span>::Accept) {
+    DialogueHelper::confirm(registry);
+    <span class="k">return</span>;   <span class="c">// consommé : ne sélectionne rien dessous</span>
+}</pre>
+    </div>
+  </div>
+
+  <h3>Pourquoi</h3>
+  <ul>
+    <li><b>Brancher une manette</b>, jouer au clavier seul ou à la souris, sans toucher à une seule règle du jeu.</li>
+    <li><b>Tester sans matériel</b> : <code>input.push(...)</code> ajoute un événement à la file. Les tests y mettent
+      « <code>CursorMove</code> sur Gobou, puis <code>Accept</code> » et vérifient qu'il est sélectionné, sans fenêtre
+      ni souris.</li>
+    <li>Plus tard : une page de réglage des touches n'aura qu'à remplir la table d'<code>InputManager</code>.</li>
   </ul>
 
   <h2>Où sont les fichiers</h2>

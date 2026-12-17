@@ -11,14 +11,17 @@
 #include "pe/Interface.hpp"
 #include "pe/Game.hpp"
 #include "pe/MapLoader.hpp"
-#include "pe/MouseHelper.hpp"
+#include "pe/CursorHelper.hpp"
+#include "pe/InputManager.hpp"
 #include "pe/MovementHelper.hpp"
 #include "pe/PhaseHelper.hpp"
 #include "pe/PokemonFactory.hpp"
 #include "pe/PortraitHelper.hpp"
 #include "pe/RangeHelper.hpp"
 #include "pe/StageCommon.hpp"
+#include "pe/components/CameraComponents.hpp"
 #include "pe/components/CinematicComponents.hpp"
+#include "pe/components/CursorComponents.hpp"
 #include "pe/components/DialogueComponents.hpp"
 #include "pe/components/ActionComponents.hpp"
 #include "pe/components/CombatComponents.hpp"
@@ -27,6 +30,7 @@
 #include "pe/components/PokemonComponents.hpp"
 #include "pe/components/StageComponents.hpp"
 
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -306,7 +310,7 @@ static entt::entity tileAt(entt::registry& r, int x, int y)
 
 static entt::entity pokemonAt(entt::registry& r, int x, int y)
 {
-    return pe::MouseHelper::pokemonOnTile(r, tileAt(r, x, y));
+    return pe::CursorHelper::pokemonOnTile(r, tileAt(r, x, y));
 }
 
 // Clic gauche sur la case (x, y), puis on laisse finir une eventuelle marche (pour les tests
@@ -803,7 +807,7 @@ static void testMovement()
     std::vector<entt::entity> roster;
     startStage(r, roster);
     const auto gobou = roster[1], ouisti = roster[2];
-    auto& mouse = r.ctx().get<pe::MouseInfo>();
+    auto& mouse = pe::CursorHelper::get(r);
 
     // Morceaux de fleche : ligne droite, coin, une seule case
     const auto start = tileAt(r, 4, 13);
@@ -1243,6 +1247,114 @@ static void testDialogues(const fs::path& tmp)
     CHECK(throws([&] { pe::loadStage(r, roster, tmp / "say_expr.json"); }));
 }
 
+static void testInputs()
+{
+    std::cout << "Entrees : evenements et curseur\n";
+    using Type = pe::InputEvent::Type;
+    using IM = pe::InputManager;
+    const sf::Vector2u win{1280u, 720u};
+    auto event = [](Type type) {
+        pe::InputEvent e;
+        e.type = type;
+        return e;
+    };
+    auto cursorMove = [](sf::Vector2i pixel) {
+        pe::InputEvent e;
+        e.type = Type::CursorMove;
+        e.position = pixel;
+        return e;
+    };
+
+    // Glisser (fleches, croix, stick) : calculs purs, sans fenetre
+    sf::Vector2f p = IM::slide({100.f, 100.f}, {1.f, 0.f}, 0.5f, win);
+    CHECK(std::abs(p.x - (100.f + IM::kCursorSpeed * 0.5f)) < 0.01f && p.y == 100.f); // droite pendant 0,5 s
+    p = IM::slide({500.f, 300.f}, {1.f, 1.f}, 0.5f, win);
+    CHECK(std::abs((p - sf::Vector2f{500.f, 300.f}).length() - IM::kCursorSpeed * 0.5f) < 0.01f); // diagonale : pas plus vite
+    p = IM::slide({1275.f, 4.f}, {1.f, -1.f}, 1.f, win);
+    CHECK(p.x == 1279.f && p.y == 0.f);                                // reste dans la fenetre
+    CHECK(IM::stickDirection(10.f, 10.f) == sf::Vector2f{});           // sous la zone morte
+    CHECK(IM::stickDirection(100.f, 0.f) == sf::Vector2f(1.f, 0.f));   // a fond
+    CHECK(IM::stickDirection(100.f, 100.f).length() <= 1.0001f);       // pas plus que 1 en diagonale
+
+    // La file, comme window.pollEvent()
+    pe::InputManager input;
+    CHECK(!input.poll());
+    input.push(event(Type::Accept));
+    input.push(event(Type::Cancel));
+    CHECK(input.poll()->type == Type::Accept && input.poll()->type == Type::Cancel && !input.poll());
+
+    entt::registry r;
+    std::vector<entt::entity> roster;
+    startStage(r, roster);
+    const auto gobou = roster[1];
+    auto send = [&](const pe::InputEvent& e) {
+        input.push(e);
+        while (const auto next = input.poll()) {
+            pe::handleInputEvent(r, win, *next);
+        }
+    };
+
+    // Le curseur est une entite, toujours la
+    CHECK(r.view<pe::Cursor>().size() == 1);
+    const auto cursorEntity = pe::CursorHelper::cursor(r);
+
+    // CursorMove sur Gobou puis Accept : il est selectionne
+    send(cursorMove(pe::CursorHelper::cellToPixel(r, win, {4, 13})));
+    CHECK(pe::CursorHelper::hoveredTile(r) == tileAt(r, 4, 13));
+    CHECK(pe::CursorHelper::hoveredPokemon(r) == gobou);
+    send(event(Type::Accept));
+    CHECK(pe::ActionStateHelper::selected(r) == gobou);
+
+    // Le curseur sur sa 2e attaque, dans le panneau gauche, puis Accept : elle est equipee
+    sf::Vector2i slot{-1, -1};
+    for (int y = 0; y < static_cast<int>(win.y) && slot.x < 0; ++y) {
+        const auto hit = pe::Interface::hitTest(r, win, {150, y});
+        if (hit.kind == pe::Interface::Hit::Kind::MoveSlot && hit.index == 1) {
+            slot = {150, y};
+        }
+    }
+    CHECK(slot.x >= 0);
+    send(cursorMove(slot));
+    CHECK(pe::CursorHelper::hoveredTile(r) == entt::null); // sur un panneau : pas de case
+    send(event(Type::Accept));
+    CHECK(r.get<pe::PokemonMovePool>(gobou).equipped == 1);
+    CHECK(pe::ActionStateHelper::selected(r) == gobou);   // toujours selectionne
+
+    // Cancel : deselection
+    send(event(Type::Cancel));
+    CHECK(pe::ActionStateHelper::selected(r) == entt::null);
+
+    // Une replique ouverte prend Accept pour elle : rien n'est selectionne dessous
+    send(cursorMove(pe::CursorHelper::cellToPixel(r, win, {4, 13})));
+    pe::DialogueHelper::open(r, gobou, "Bonjour !");
+    send(event(Type::Accept));
+    CHECK(pe::DialogueHelper::isOpen(r) && pe::DialogueHelper::isFullyRevealed(r));
+    send(event(Type::Accept));
+    CHECK(!pe::DialogueHelper::isOpen(r));
+    CHECK(pe::ActionStateHelper::selected(r) == entt::null);
+
+    // Zoom, grille de debug
+    auto& state = r.ctx().get<pe::StageState>();
+    const float zoomBefore = r.get<pe::CameraInfo>(r.view<pe::CameraInfo>().front()).zoom;
+    pe::InputEvent zoom = event(Type::Zoom);
+    zoom.zoom = 1.f;
+    send(zoom);
+    CHECK(r.get<pe::CameraInfo>(r.view<pe::CameraInfo>().front()).zoom > zoomBefore);
+    const bool debug = state.debugOverlay;
+    send(event(Type::ToggleDebug));
+    CHECK(state.debugOverlay != debug);
+
+    // Quit arrete le stage
+    CHECK(state.running);
+    send(event(Type::Quit));
+    CHECK(!state.running && state.quit);
+
+    // Le curseur survit a la fin du stage, sans survol (les cases n'existent plus)
+    pe::unloadStage(r);
+    CHECK(r.valid(cursorEntity) && r.all_of<pe::Cursor>(cursorEntity));
+    CHECK(pe::CursorHelper::hoveredTile(r) == entt::null && pe::CursorHelper::hoveredPokemon(r) == entt::null);
+}
+
 int main()
 {
     std::cout << std::unitbuf;
@@ -1264,6 +1376,7 @@ int main()
         testMovement();
         testStages(tmp);
         testDialogues(tmp);
+        testInputs();
     } catch (const std::exception& e) {
         std::cerr << "Exception inattendue : " << e.what() << '\n';
         ++g_failures;

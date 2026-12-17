@@ -1,11 +1,10 @@
 #include "pe/CameraHelper.hpp"
 
+#include "pe/CursorHelper.hpp"
 #include "pe/Layout.hpp"
 #include "pe/components/CameraComponents.hpp"
 #include "pe/components/MapComponents.hpp"
 #include "pe/components/StageComponents.hpp"
-
-#include <SFML/Window/Mouse.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -69,23 +68,25 @@ void update(entt::registry& registry, const sf::RenderWindow& window, float dt)
         return;
     }
 
+    // Defilement quand le curseur du jeu (souris, fleches ou stick) approche d'un bord de la carte.
     if (window.hasFocus()) {
-        const sf::Vector2i mouse = sf::Mouse::getPosition(window);
+        const sf::Vector2i cursor = CursorHelper::get(registry).pixel;
         const sf::Vector2u size = window.getSize();
         const float left = Layout::mapAreaLeft();
         const float right = Layout::rightPanelLeft(size);
-        // Seulement quand la souris est sur la zone de la carte (pas sur un panneau).
-        if (Layout::isOnMapArea(size, mouse)) {
-            const float mx = static_cast<float>(mouse.x);
+        // Seulement quand le curseur est sur la zone de la carte (pas sur un panneau).
+        if (Layout::isOnMapArea(size, cursor)) {
+            const float cx = static_cast<float>(cursor.x);
+            const float cy = static_cast<float>(cursor.y);
             sf::Vector2f dir;
-            if (mx < left + camera->edgeMargin) {
+            if (cx < left + camera->edgeMargin) {
                 dir.x = -1.f;
-            } else if (mx > right - camera->edgeMargin) {
+            } else if (cx > right - camera->edgeMargin) {
                 dir.x = 1.f;
             }
-            if (mouse.y < camera->edgeMargin) {
+            if (cy < camera->edgeMargin) {
                 dir.y = -1.f;
-            } else if (mouse.y > static_cast<float>(size.y) - camera->edgeMargin) {
+            } else if (cy > static_cast<float>(size.y) - camera->edgeMargin) {
                 dir.y = 1.f;
             }
             camera->center += dir * camera->scrollSpeed * dt;
@@ -102,13 +103,13 @@ void zoomAt(entt::registry& registry, float delta)
     }
 }
 
-sf::View view(entt::registry& registry, const sf::RenderTarget& target)
+sf::View view(entt::registry& registry, sf::Vector2u windowSize)
 {
     const CameraInfo* camera = findCamera(registry);
     if (!camera) {
-        return target.getDefaultView();
+        const sf::Vector2f size(windowSize);
+        return sf::View(size / 2.f, size);
     }
-    const sf::Vector2u windowSize = target.getSize();
     const sf::Vector2f size = viewSize(*camera, windowSize);
     sf::View result(clampedCenter(*camera, mapSize(registry), size), size);
     // Viewport = la bande centrale de l'ecran, entre les deux panneaux.
@@ -116,6 +117,42 @@ sf::View view(entt::registry& registry, const sf::RenderTarget& target)
     result.setViewport(
         sf::FloatRect({Layout::mapAreaLeft() / width, 0.f}, {Layout::mapAreaWidth(windowSize) / width, 1.f}));
     return result;
+}
+
+sf::View view(entt::registry& registry, const sf::RenderTarget& target)
+{
+    return view(registry, target.getSize());
+}
+
+// Memes calculs que sf::RenderTarget::mapPixelToCoords / mapCoordsToPixel, mais sans fenetre :
+// les tests peuvent viser une case avec le curseur.
+namespace {
+
+sf::FloatRect viewportPixels(const sf::View& v, sf::Vector2u windowSize)
+{
+    const sf::Vector2f size(windowSize);
+    const sf::FloatRect ratio = v.getViewport();
+    return {{ratio.position.x * size.x, ratio.position.y * size.y}, {ratio.size.x * size.x, ratio.size.y * size.y}};
+}
+
+} // namespace
+
+sf::Vector2f pixelToWorld(entt::registry& registry, sf::Vector2u windowSize, sf::Vector2i pixel)
+{
+    const sf::View v = view(registry, windowSize);
+    const sf::FloatRect vp = viewportPixels(v, windowSize);
+    const sf::Vector2f normalized{-1.f + 2.f * (static_cast<float>(pixel.x) - vp.position.x) / vp.size.x,
+                                  1.f - 2.f * (static_cast<float>(pixel.y) - vp.position.y) / vp.size.y};
+    return v.getInverseTransform().transformPoint(normalized);
+}
+
+sf::Vector2i worldToPixel(entt::registry& registry, sf::Vector2u windowSize, sf::Vector2f world)
+{
+    const sf::View v = view(registry, windowSize);
+    const sf::FloatRect vp = viewportPixels(v, windowSize);
+    const sf::Vector2f normalized = v.getTransform().transformPoint(world);
+    return {static_cast<int>(std::floor((normalized.x + 1.f) / 2.f * vp.size.x + vp.position.x)),
+            static_cast<int>(std::floor((-normalized.y + 1.f) / 2.f * vp.size.y + vp.position.y))};
 }
 
 } // namespace pe::CameraHelper

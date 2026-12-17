@@ -1,5 +1,6 @@
 #include "pe/MovementHelper.hpp"
 
+#include "pe/CursorHelper.hpp"
 #include "pe/InputLock.hpp"
 #include "pe/AnimationHelper.hpp"
 #include "pe/MovementRules.hpp"
@@ -88,7 +89,7 @@ sf::Vector2f groundPoint(entt::registry& registry, entt::entity tile)
 
 void updatePreview(entt::registry& registry)
 {
-    const auto& mouse = registry.ctx().get<MouseInfo>();
+    const auto& mouse = CursorHelper::get(registry);
     for (auto [entity, preview] : registry.view<PathPreview>().each()) {
         preview.path.clear();
         const entt::entity tile = mouse.hoveredTile;

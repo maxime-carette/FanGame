@@ -22,13 +22,6 @@ struct BlocksInput {
 
 // --- Etat global, stocke dans registry.ctx() ---
 
-// Uniquement le survol : la selection et la cible sont les tags Selected / Targeted.
-struct MouseInfo {
-    sf::Vector2i pixel;
-    entt::entity hoveredTile = entt::null;
-    entt::entity hoveredPokemon = entt::null;
-};
-
 enum class Phase { Player, Enemy };
 enum class Outcome { None, Victory, Defeat };
 enum class StageType { Combat, Cinematic };
@@ -36,7 +29,8 @@ enum class StageType { Combat, Cinematic };
 struct StageState {
     StageType type = StageType::Combat;
     bool running = false;
-    bool debugOverlay = false;    // F1
+    bool debugOverlay = false;    // ToggleDebug (F1)
+    bool quit = false;            // Quit : la fenetre a ete fermee, on arrete tout
     Phase phase = Phase::Player;  // combat
     int turn = 1;                 // combat
     Outcome outcome = Outcome::None;

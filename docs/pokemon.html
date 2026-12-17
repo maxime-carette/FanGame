@@ -238,7 +238,7 @@ autres stats = 2 × base × niveau / 100 + 5</pre>
       <h2><code>Walking</code> / <code>WalkFinished</code> / <code>BlocksInput</code><span class="tag temp">pendant une marche</span></h2>
       <ul>
         <li><code>Walking { path, next, position, speed }</code> : le pokémon est en train de marcher case par case
-          (10 cases/s). Posé par <code>MovementHelper::startWalk</code> — en combat après un clic sur une case bleue,
+          (10 cases/s). Posé par <code>MovementHelper::startWalk</code> — en combat après <code>Accept</code> sur une case bleue,
           en cinématique par la commande <code>walk</code>. Pendant la marche, il est dessiné à
           <code>position</code>, entre deux cases.</li>
         <li><code>WalkFinished { from }</code> : <b>événement</b> posé à l'arrivée, une fois le pokémon sur sa nouvelle

@@ -31,7 +31,7 @@
 
 <main class="page">
   <h1>Les cinématiques</h1>
-  <p class="lead">Un stage <code>"type": "cinematic"</code> n'a ni règles ni clics : son JSON contient un <b>script</b>
+  <p class="lead">Un stage <code>"type": "cinematic"</code> n'a ni règles ni actions du joueur : son JSON contient un <b>script</b>
     (déplacements, animations, expressions, fondus, attentes) que le jeu lit et joue, puis le stage se termine tout seul.
     Exemple : la scène avant un combat. Le code est dans <code>src/CinematicStage.cpp</code>.</p>
 
@@ -102,7 +102,7 @@
     <tr><td>expression</td><td>actor, name</td><td>change le portrait (<code>determined</code>, <code>happy</code>, <code>angry</code>…)</td><td>tout de suite</td></tr>
     <tr><td>show / hide</td><td>actor</td><td>retire / pose <code>Hidden</code></td><td>tout de suite</td></tr>
     <tr><td>fadeIn / fadeOut</td><td>seconds</td><td>fondu depuis / vers le noir (<code>ScreenFade</code>)</td><td>le fondu est fini</td></tr>
-    <tr><td>say</td><td>text, actor?, expression?</td><td>ouvre une réplique (<code>DialogueHelper::open</code>) ; sans <code>actor</code> : narrateur</td><td>le joueur a fermé la réplique (Entrée ou clic) — <b>toujours bloquante</b></td></tr>
+    <tr><td>say</td><td>text, actor?, expression?</td><td>ouvre une réplique (<code>DialogueHelper::open</code>) ; sans <code>actor</code> : narrateur</td><td>le joueur a fermé la réplique (<code>Accept</code>) — <b>toujours bloquante</b></td></tr>
   </table>
 
   <!-- ===================================================================== -->
@@ -115,7 +115,7 @@
         <li>Une boîte en bas, entre les deux panneaux : portrait (avec l'<code>expression</code> donnée, ou la tête
           courante), nom du pokémon (bleu allié, rouge ennemi), et le texte qui <b>défile</b> à 40 lettres / s
           (<code>DialogueRules.hpp</code>), coupé automatiquement à la largeur de la boîte.</li>
-        <li><b>Entrée</b> ou <b>clic</b> : si le texte défile encore, il s'affiche en entier ; sinon la réplique se
+        <li><code>Accept</code> (Entrée, clic ou A) : si le texte défile encore, il s'affiche en entier ; sinon la réplique se
           ferme. Un ▼ clignote quand tout est affiché.</li>
         <li>Une réplique <b>bloque toujours</b> le script (<code>"wait": false</code> est ignoré) : la scène attend que le
           joueur ait lu.</li>
@@ -128,10 +128,10 @@
   </div>
   <p><b>Commun aux deux types de stage.</b> Une réplique ouverte est une <b>entité</b> <code>DialogueLine</code> (qui
     parle, le texte, combien de lettres sont affichées) qui prend un verrou <code>InputLock</code>. Fermer la réplique
-    détruit l'entité, donc le verrou. Tout ce qui attend déjà les verrous l'attend aussi : en combat, les clics, les
+    détruit l'entité, donc le verrou. Tout ce qui attend déjà les verrous l'attend aussi : en combat, les actions du joueur, les
     phases et les conditions de fin. Un combat pourra donc ouvrir une réplique avec le même
-    <code>DialogueHelper::open</code>. Entrée et le clic sont pris dans la partie commune de la boucle : tant qu'une
-    réplique est ouverte, ils ne servent qu'à elle (un clic pour fermer ne sélectionne pas le pokémon en dessous).</p>
+    <code>DialogueHelper::open</code>. <code>Accept</code> est pris dans la partie commune de la boucle : tant qu'une
+    réplique est ouverte, il ne sert qu'à elle (valider pour fermer ne sélectionne pas le pokémon en dessous).</p>
 
   <h3>L'option <code>"wait"</code></h3>
   <ul>
@@ -178,7 +178,7 @@
   <div class="flow">
     <div class="box"><b>update(dt) — commun</b><span>MovementHelper (Walking), AnimationHelper (Animator), FadeHelper (ScreenFade)</span></div>
     <div class="arrow">→</div>
-    <div class="box"><b>combat</b><span>CombatStage::update : phases, souris, conditions…</span></div>
+    <div class="box"><b>combat</b><span>CombatStage::update : phases, survol du curseur, conditions…</span></div>
     <div class="arrow">ou</div>
     <div class="box"><b>cinématique</b><span>CinematicStage::update : la file du script</span></div>
   </div>

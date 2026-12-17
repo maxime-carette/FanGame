@@ -58,7 +58,8 @@ add_library(pe_core STATIC
     src/Game.cpp
     src/InputLock.cpp
     src/MapLoader.cpp
-    src/MouseHelper.cpp
+    src/CursorHelper.cpp
+    src/InputManager.cpp
     src/MovementHelper.cpp
     src/Interface.cpp
     src/PhaseHelper.cpp

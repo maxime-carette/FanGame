@@ -1,6 +1,6 @@
 #include "pe/StageCommon.hpp"
 
-#include "pe/MouseHelper.hpp"
+#include "pe/CursorHelper.hpp"
 #include "pe/RangeHelper.hpp"
 #include "pe/components/MapComponents.hpp"
 #include "pe/components/PokemonComponents.hpp"
@@ -44,7 +44,7 @@ entt::entity walkableTile(entt::registry& registry, const nlohmann::json& j, con
 
 void placePokemon(entt::registry& registry, entt::entity pokemon, entt::entity tile, const std::string& what)
 {
-    if (MouseHelper::pokemonOnTile(registry, tile) != entt::null) {
+    if (CursorHelper::pokemonOnTile(registry, tile) != entt::null) {
         const auto pos = registry.get<TileInfo>(tile).pos;
         throw std::runtime_error(what + " sur une case deja occupee " + cellName(pos.x, pos.y));
     }

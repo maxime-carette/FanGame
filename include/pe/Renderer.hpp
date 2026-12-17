@@ -11,7 +11,7 @@ void drawBackground(entt::registry& registry, sf::RenderTarget& target);   // fo
 void drawBonusMarkers(entt::registry& registry, sf::RenderTarget& target); // cases bonus
 void drawTileRanges(entt::registry& registry, sf::RenderTarget& target);   // bleu / rouge
 void drawPathPreview(entt::registry& registry, sf::RenderTarget& target);  // fleche du chemin (PathPreview)
-void drawCursor(entt::registry& registry, sf::RenderTarget& target);       // case survolee / selection
+void drawTileFrames(entt::registry& registry, sf::RenderTarget& target);   // cadres : case survolee, selection, cible
 // Un pokemon : position, image de son Animator, ombre de camp, grise s il a joue.
 void drawPokemon(entt::registry& registry, entt::entity pokemon, sf::RenderTarget& target);
 // Tous les pokemon, tries du haut vers le bas (appelle drawPokemon).
@@ -25,6 +25,9 @@ void drawStageResult(entt::registry& registry, sf::RenderTarget& target, Outcome
 // La replique ouverte (portrait, nom, texte qui defile), en bas entre les panneaux. Dans Interface.cpp.
 void drawDialogue(entt::registry& registry, sf::RenderTarget& target);
 
-void drawDebugOverlay(entt::registry& registry, sf::RenderTarget& target); // F1
+void drawDebugOverlay(entt::registry& registry, sf::RenderTarget& target); // ToggleDebug (F1)
+
+// Le curseur du jeu (une fleche), en coordonnees ecran, par-dessus tout. Deplace par CursorMove.
+void drawCursor(entt::registry& registry, sf::RenderTarget& target);
 
 } // namespace pe::Renderer

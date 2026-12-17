@@ -1,8 +1,9 @@
 #pragma once
 
+#include "pe/InputEvent.hpp"
+
 #include <SFML/Graphics/RenderTarget.hpp>
 #include <SFML/Graphics/RenderWindow.hpp>
-#include <SFML/Window/Event.hpp>
 #include <entt/entity/registry.hpp>
 #include <nlohmann/json.hpp>
 
@@ -15,9 +16,10 @@ namespace pe::CombatStage {
 // Bonus, nos pokemon sur les spawns, ennemis, conditions de fin, phase joueur tour 1.
 void load(entt::registry& registry, const std::vector<entt::entity>& roster, const nlohmann::json& json);
 
-void handleEvent(entt::registry& registry, sf::RenderWindow& window, const sf::Event& event);
+// Accept (panneau ou carte, la ou est le curseur), Cancel, Zoom. Le reste est traite par la partie commune.
+void handleEvent(entt::registry& registry, sf::Vector2u windowSize, const InputEvent& event);
 
-// Camera, arrivees de marche, phases, souris, fleche, conditions de fin.
+// Camera, arrivees de marche, phases, survol du curseur, fleche, conditions de fin.
 void update(entt::registry& registry, sf::RenderWindow& window, float dt);
 
 void renderUnderPokemons(entt::registry& registry, sf::RenderTarget& target); // bonus, portees, fleche, curseur

@@ -8,6 +8,7 @@
 
 #include "pe/ActionStateHelper.hpp"
 #include "pe/AttackHelper.hpp"
+#include "pe/CursorHelper.hpp"
 #include "pe/DialogueHelper.hpp"
 #include "pe/Layout.hpp"
 #include "pe/PortraitHelper.hpp"
@@ -263,11 +264,11 @@ void drawStateLine(entt::registry& registry, const Panel& p, entt::entity pokemo
     switch (ActionStateHelper::stateOf(registry, pokemon)) {
     case ActionState::Idle:
         text(p, "Peut se déplacer ou attaquer", {x, kStateLineY}, 13, kAllyColor);
-        text(p, "Clic sur lui : passer son tour", {x, kStateLineY + 16.f}, 12, kDimTextColor);
+        text(p, "Valider sur lui : passer son tour", {x, kStateLineY + 16.f}, 12, kDimTextColor);
         break;
     case ActionState::Moved:
         text(p, "Déplacé : attaquer ou passer", {x, kStateLineY}, 13, kAllyColor);
-        text(p, "Clic droit : annuler le déplacement", {x, kStateLineY + 16.f}, 12, kDimTextColor);
+        text(p, "Annuler : revenir avant le déplacement", {x, kStateLineY + 16.f}, 12, kDimTextColor);
         break;
     case ActionState::End:
         text(p, "A fini son tour", {x, kStateLineY}, 13, kDimTextColor);
@@ -289,7 +290,7 @@ void drawMoveList(entt::registry& registry, const Panel& p, entt::entity pokemon
     separator(p, titleY - 8.f);
     text(p, "Attaques", {p.x + kPadding, titleY}, 16);
     if (clickable) {
-        textRight(p, "clic = équiper", {p.x + p.width - kPadding, titleY + 3.f}, 12, kDimTextColor);
+        textRight(p, "valider = équiper", {p.x + p.width - kPadding, titleY + 3.f}, 12, kDimTextColor);
     }
 
     for (int i = 0; i < pool.count; ++i) {
@@ -327,7 +328,7 @@ void drawLeftPanel(entt::registry& registry, const Panel& p)
 
     // Allies uniquement : le Selected s'il y en a un, sinon l'allie survole.
     const entt::entity chosen = ActionStateHelper::selected(registry);
-    const auto& mouse = registry.ctx().get<MouseInfo>();
+    const auto& mouse = CursorHelper::get(registry);
     entt::entity pokemon = chosen;
     if (pokemon == entt::null && isAlly(registry, mouse.hoveredPokemon)) {
         pokemon = mouse.hoveredPokemon;
@@ -398,7 +399,7 @@ void drawForecast(entt::registry& registry, const Panel& p, entt::entity attacke
         textCenter(p, "Attaquer", button, 18, kTextColor);
         text(p, "ou clique encore sur la cible", {x, kAttackButtonY + kAttackButtonHeight + 8.f}, 12, kDimTextColor);
     } else {
-        text(p, "Clic sur l'ennemi pour le cibler", {x, kAttackButtonY + 10.f}, 13, kDimTextColor);
+        text(p, "Valider sur l'ennemi pour le cibler", {x, kAttackButtonY + 10.f}, 13, kDimTextColor);
     }
 }
 
@@ -439,7 +440,7 @@ void drawRightPanel(entt::registry& registry, const Panel& p)
 
     // Ennemis uniquement : le Targeted s'il y en a un, sinon l'ennemi survole.
     const entt::entity locked = ActionStateHelper::target(registry);
-    const auto& mouse = registry.ctx().get<MouseInfo>();
+    const auto& mouse = CursorHelper::get(registry);
     entt::entity enemy = locked;
     if (enemy == entt::null && validPokemon(registry, mouse.hoveredPokemon) && !isAlly(registry, mouse.hoveredPokemon)) {
         enemy = mouse.hoveredPokemon;
@@ -659,7 +660,7 @@ void Renderer::drawDialogue(entt::registry& registry, sf::RenderTarget& target)
         }
     }
 
-    // Texte complet : petit triangle qui clignote ("Entree ou clic pour continuer")
+    // Texte complet : petit triangle qui clignote (Accept pour continuer)
     static sf::Clock blink;
     if (DialogueHelper::isFullyRevealed(registry) && static_cast<int>(blink.getElapsedTime().asSeconds() * 2.f) % 2 == 0) {
         const sf::Vector2f tip{box.position.x + box.size.x - 26.f, box.position.y + box.size.y - 16.f};

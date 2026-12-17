@@ -6,6 +6,7 @@
 #include "pe/CameraHelper.hpp"
 #include "pe/CinematicStage.hpp"
 #include "pe/CombatStage.hpp"
+#include "pe/CursorHelper.hpp"
 #include "pe/Database.hpp"
 #include "pe/DialogueHelper.hpp"
 #include "pe/FadeHelper.hpp"
@@ -27,8 +28,6 @@
 #include "pe/components/StageComponents.hpp"
 
 #include <SFML/System/Clock.hpp>
-#include <SFML/Window/Event.hpp>
-#include <SFML/Window/Mouse.hpp>
 #include <nlohmann/json.hpp>
 
 #include <stdexcept>
@@ -86,36 +85,10 @@ StageType currentType(entt::registry& registry)
     return registry.ctx().get<StageState>().type;
 }
 
-void handleEvents(entt::registry& registry, sf::RenderWindow& window)
+void handleEvents(entt::registry& registry, sf::RenderWindow& window, InputManager& input)
 {
-    while (const std::optional event = window.pollEvent()) {
-        // Commun : fermer la fenetre, F1 (grille de debug).
-        if (event->is<sf::Event::Closed>()) {
-            window.close();
-            continue;
-        }
-        if (const auto* key = event->getIf<sf::Event::KeyPressed>(); key && key->code == sf::Keyboard::Key::F1) {
-            auto& state = registry.ctx().get<StageState>();
-            state.debugOverlay = !state.debugOverlay;
-            continue;
-        }
-        // Commun : une replique ouverte prend Entree et le clic gauche pour elle seule
-        // (fermer une replique ne doit pas selectionner le pokemon qui est dessous).
-        if (DialogueHelper::isOpen(registry)) {
-            const auto* key = event->getIf<sf::Event::KeyPressed>();
-            const auto* click = event->getIf<sf::Event::MouseButtonPressed>();
-            const bool enter =
-                key && (key->code == sf::Keyboard::Key::Enter || key->scancode == sf::Keyboard::Scancode::NumpadEnter);
-            const bool leftClick = click && click->button == sf::Mouse::Button::Left;
-            if (enter || leftClick) {
-                DialogueHelper::confirm(registry);
-                continue;
-            }
-        }
-        // Propre au type : seul le combat reagit au joueur (la cinematique n'a aucune entree pour le moment).
-        if (currentType(registry) == StageType::Combat) {
-            CombatStage::handleEvent(registry, window, *event);
-        }
+    while (const std::optional event = input.poll()) {
+        handleInputEvent(registry, window.getSize(), *event);
     }
 }
 
@@ -161,10 +134,44 @@ void drawWorld(entt::registry& registry, sf::RenderTarget& target)
 void render(entt::registry& registry, sf::RenderWindow& window)
 {
     drawWorld(registry, window);
+    Renderer::drawCursor(registry, window); // le curseur du jeu, par-dessus tout
     window.display();
 }
 
 } // namespace
+
+void handleInputEvent(entt::registry& registry, sf::Vector2u windowSize, const InputEvent& event)
+{
+    auto& state = registry.ctx().get<StageState>();
+
+    // Commun : quitter, grille de debug, curseur (dans tous les types de stage).
+    switch (event.type) {
+    case InputEvent::Type::Quit:
+        state.quit = true;
+        state.running = false;
+        return;
+    case InputEvent::Type::ToggleDebug:
+        state.debugOverlay = !state.debugOverlay;
+        return;
+    case InputEvent::Type::CursorMove:
+        CursorHelper::moveTo(registry, windowSize, event.position);
+        return;
+    default:
+        break;
+    }
+
+    // Commun : une replique ouverte prend Accept pour elle seule
+    // (fermer une replique ne doit pas selectionner le pokemon qui est dessous).
+    if (DialogueHelper::isOpen(registry) && event.type == InputEvent::Type::Accept) {
+        DialogueHelper::confirm(registry);
+        return;
+    }
+
+    // Propre au type : seul le combat reagit au joueur (la cinematique n'a aucune entree pour le moment).
+    if (currentType(registry) == StageType::Combat) {
+        CombatStage::handleEvent(registry, windowSize, event);
+    }
+}
 
 // Les 10 morceaux de la fleche de deplacement (res/ui/arrows, generes par res/tools/ArrowMaker).
 static void loadArrowSprites(entt::registry& registry)
@@ -187,7 +194,7 @@ void initData(entt::registry& registry)
     ctx.emplace<GameDatabase>(loadDatabase("res/data/pokemon.json", "res/data/moves.json"));
     ctx.emplace<TextureCache>();
     ctx.emplace<StageResources>();
-    ctx.emplace<MouseInfo>();
+    CursorHelper::create(registry); // le curseur du jeu : une entite, jamais detruite
     ctx.emplace<StageState>();
     ctx.emplace<Roster>();
     ctx.emplace<UiResources>();
@@ -207,6 +214,8 @@ void initLibraries(entt::registry& registry, sf::RenderWindow& window)
     // Taille fixe : pas de bord redimensionnable ni de bouton agrandir.
     window.create(sf::VideoMode({1280u, 720u}), "PokemonEmblem", sf::Style::Titlebar | sf::Style::Close);
     window.setFramerateLimit(60);
+    window.setMouseCursorVisible(false); // le jeu dessine son propre curseur
+    window.setKeyRepeatEnabled(false);   // les fleches sont lues comme tenues (InputManager)
     initData(registry);
 }
 
@@ -254,19 +263,24 @@ void loadStage(entt::registry& registry, const std::vector<entt::entity>& roster
     }
 
     CameraHelper::createCamera(registry);
-    registry.ctx().get<MouseInfo>() = {};
+    CursorHelper::clearHover(registry);
     FadeHelper::reset(registry);
+    state.quit = false;
     state.running = true;
 }
 
-void stageLoop(entt::registry& registry, sf::RenderWindow& window)
+void stageLoop(entt::registry& registry, sf::RenderWindow& window, InputManager& input)
 {
     sf::Clock clock;
     while (window.isOpen() && registry.ctx().get<StageState>().running) {
         const float dt = clock.restart().asSeconds();
-        handleEvents(registry, window);
+        input.collect(window, dt); // le materiel -> nos evenements
+        handleEvents(registry, window, input);
         update(registry, window, dt);
         render(registry, window);
+    }
+    if (registry.ctx().get<StageState>().quit) {
+        window.close();
     }
 }
 
@@ -298,46 +312,50 @@ void unloadStage(entt::registry& registry)
         animator.speed = 1.f;
     }
     registry.clear<Walking, WalkFinished, Fainting, BlocksInput>();
-    registry.ctx().get<MouseInfo>() = {};
+    CursorHelper::clearHover(registry);
     registry.ctx().get<StageState>().running = false;
 }
 
-StageChoice showStageResult(entt::registry& registry, sf::RenderWindow& window)
+StageChoice showStageResult(entt::registry& registry, sf::RenderWindow& window, InputManager& input)
 {
     const Outcome outcome = registry.ctx().get<StageState>().outcome;
     sf::Clock clock;
     while (window.isOpen()) {
         const float dt = clock.restart().asSeconds();
-        while (const std::optional event = window.pollEvent()) {
-            if (event->is<sf::Event::Closed>()) {
+        input.collect(window, dt);
+        const sf::FloatRect button = Interface::resultButtonRect(window.getSize());
+        while (const std::optional event = input.poll()) {
+            if (event->type == InputEvent::Type::Quit) {
                 window.close();
                 return StageChoice::Quit;
             }
-            const auto* click = event->getIf<sf::Event::MouseButtonPressed>();
-            if (click && click->button == sf::Mouse::Button::Left &&
-                Interface::resultButtonRect(window.getSize()).contains(sf::Vector2f(click->position))) {
+            if (event->type == InputEvent::Type::CursorMove) {
+                CursorHelper::moveTo(registry, window.getSize(), event->position);
+            }
+            if (event->type == InputEvent::Type::Accept &&
+                button.contains(sf::Vector2f(CursorHelper::get(registry).pixel))) {
                 return outcome == Outcome::Defeat ? StageChoice::Retry : StageChoice::Continue;
             }
         }
         AnimationHelper::update(registry, dt); // les pokemon continuent de respirer derriere
         drawWorld(registry, window);
-        const bool hover =
-            Interface::resultButtonRect(window.getSize()).contains(sf::Vector2f(sf::Mouse::getPosition(window)));
+        const bool hover = button.contains(sf::Vector2f(CursorHelper::get(registry).pixel));
         Renderer::drawStageResult(registry, window, outcome, hover);
+        Renderer::drawCursor(registry, window);
         window.display();
     }
     return StageChoice::Quit;
 }
 
-StageChoice runStage(entt::registry& registry, sf::RenderWindow& window, const std::vector<entt::entity>& roster,
-                     const std::filesystem::path& mapJson)
+StageChoice runStage(entt::registry& registry, sf::RenderWindow& window, InputManager& input,
+                     const std::vector<entt::entity>& roster, const std::filesystem::path& mapJson)
 {
     loadStage(registry, roster, mapJson);
-    stageLoop(registry, window);
+    stageLoop(registry, window, input);
 
     StageChoice choice = window.isOpen() ? StageChoice::Continue : StageChoice::Quit;
     if (choice == StageChoice::Continue && currentType(registry) == StageType::Combat) {
-        choice = showStageResult(registry, window);
+        choice = showStageResult(registry, window, input);
     }
     unloadStage(registry);
     if (choice == StageChoice::Retry) {

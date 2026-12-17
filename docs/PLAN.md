@@ -955,3 +955,15 @@ while (window.isOpen()) {
 - `res/stage/01/map.json` : combat sur la même carte, sans case bonus ; alliés en bas (4,14) (5,14) (6,14) ; Ramboum niv. 6 en (5,1) et 3 Racaillou niv. 4 en (3,2) (7,2) (9,3) ; victoire `defeatAll`.
 - Données : Racaillou (n° 74, roche, PM 3, Charge + Jet-Pierres) et l'attaque `rock_throw` (physique, 50, portée 1–2).
 - `main.cpp` : `01_intro` puis `01` (Recommencer relance le combat).
+
+---
+
+# Étape 8 — Les entrées : nos propres événements et un curseur dans le jeu (fait)
+
+- `InputManager` (classe créée dans `main`, seul fichier à lire `sf::Mouse`, `sf::Keyboard`, `sf::Joystick` et les événements SFML) : `collect(window, dt)` traduit le matériel en `InputEvent`, que le jeu lit avec `poll()`. `push()` sert aux tests. Touches en dur en haut de `InputManager.cpp`.
+- `InputEvent` : `Accept`, `Cancel`, `CursorMove(position)`, `Zoom(crans)`, `ToggleDebug`, `Quit`.
+- Le curseur est une entité (`Cursor { pixel, hoveredTile, hoveredPokemon }`), créée par `initData`, jamais détruite ; elle remplace `MouseInfo` (ctx). `MouseHelper` devient `CursorHelper` (`get`, `moveTo`, `refresh`, `clearHover`, `pixelToCell`, `cellToPixel`, `onAccept`).
+- Souris, flèches, croix et stick déplacent le curseur de la même façon : librement, à 500 px/s pour les flèches (stick proportionnel, zone morte 20 %). La souris de Windows est cachée et suit le curseur.
+- `handleInputEvent` (Game.cpp) : commun `Quit`, `ToggleDebug`, `CursorMove`, `Accept` sur une réplique ; combat `Accept` / `Cancel` / `Zoom`. `CameraHelper` défile d'après le curseur, et sait convertir pixel ↔ monde sans fenêtre (`pixelToWorld`, `worldToPixel`).
+- `Renderer::drawCursor` dessine la flèche ; l'ancien `drawCursor` (cadres de case) devient `drawTileFrames`. Textes des panneaux : « valider » au lieu de « clic ».
+- Docs : nouvelle section « Les entrées » dans `architecture.html` ; `tour-de-jeu.html`, `cinematique.html`, README (tableau des touches).
