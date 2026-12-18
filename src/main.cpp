@@ -3,7 +3,7 @@
 #include <filesystem>
 #include <iostream>
 
-int main(int /*argc*/, char** argv)
+int main([[maybe_unused]] int argc, char** argv) // argc ne sert qu'en Debug (stage en parametre)
 {
     try {
         // Les chemins sont relatifs au dossier qui contient res/ (dossier courant ou celui de l'exe).
@@ -20,7 +20,19 @@ int main(int /*argc*/, char** argv)
         pe::InputManager input; // clavier, souris, manette -> nos evenements (Accept, Cancel, CursorMove...)
 
         pe::initLibraries(registry, window);
+
         const auto roster = pe::createNewGame(registry);
+
+#ifndef NDEBUG // Debug seulement : lancer directement un stage. Pour retirer, supprimer jusqu'au #endif.
+        // PokemonEmblem.exe 01_outro  ->  res/stage/01_outro/map.json
+        if (argc > 1 && fs::exists(fs::path("res") / "stage" / argv[1] / "map.json")) {
+            pe::StageChoice choice = pe::StageChoice::Retry;
+            while (choice == pe::StageChoice::Retry) {
+                choice = pe::runStage(registry, window, input, roster, fs::path("res") / "stage" / argv[1] / "map.json");
+            }
+            return 0;
+        }
+#endif
 
         // En dur en attendant un fichier de scenario.
         // (res/stage/test_intro et res/stage/test_combat ne servent qu'aux tests.)

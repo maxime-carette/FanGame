@@ -42,7 +42,15 @@ $env:GIT_CONFIG_COUNT="1"; $env:GIT_CONFIG_KEY_0="http.sslBackend"; $env:GIT_CON
 .\build\Debug\PokemonEmblem.exe
 ```
 
-Le jeu commence par le stage 1, la grotte : une cinématique d'entrée avec des répliques de dialogue (`res/stage/01_intro`), puis le combat contre Ramboum et trois Racaillou (`res/stage/01`). On part avec Gobou, Ouisticram et Brindibou ; Évoli rejoindra l'équipe plus tard. La fenêtre a une taille fixe (1280×720).
+En **Debug** seulement, on peut lancer directement un stage existant en passant son nom (`res/stage/<nom>/map.json`) :
+
+```powershell
+.\build\Debug\PokemonEmblem.exe 01_outro
+```
+
+Un nom qui ne correspond à aucun stage lance le jeu normal. Ce bloc est entre `#ifndef NDEBUG` et `#endif` dans `src/main.cpp`, facile à retirer.
+
+Le jeu commence par le stage 1, la grotte : une cinématique d'entrée avec des répliques de dialogue (`res/stage/01_intro`), puis le combat contre Ramboum et deux Racaillou (`res/stage/01`), puis la cinématique de sortie (`res/stage/01_outro`). On part avec Gobou, Ouisticram et Brindibou ; Évoli rejoindra l'équipe plus tard. La fenêtre a une taille fixe (1280×720).
 
 Les stages `res/stage/test_intro` et `res/stage/test_combat` (avec le roster de test `res/data/test_new_game.json`, qui contient Évoli) ne servent qu'aux tests.
 
