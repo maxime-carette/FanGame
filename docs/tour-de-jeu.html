@@ -242,12 +242,126 @@
     <div class="arrow">→</div>
     <div class="box"><b>tous les alliés ont HasActed</b><span><code>PhaseHelper::allPlayersActed</code></span></div>
     <div class="arrow">→</div>
-    <div class="box"><b>Phase ennemie</b><span>soin des ennemis ; pas encore d'IA, ils ne font rien</span></div>
+    <div class="box"><b>Phase ennemie</b><span>machines neuves pour les ennemis, soin des ennemis ; l'IA joue ses coups un par un</span></div>
     <div class="arrow">→</div>
-    <div class="box"><b>tour + 1</b><span>retour à la phase joueur</span></div>
+    <div class="box"><b>tour + 1</b><span>quand l'IA a fini : retour à la phase joueur</span></div>
   </div>
   <p><code>PhaseHelper::update</code> est appelé à chaque image. Il ne fait rien tant que le stage est terminé ou qu'une
-    entité bloque les interactions : la phase ennemie n'arrive donc jamais au milieu d'une chute.</p>
+    entité bloque les interactions : la phase ennemie n'arrive donc jamais au milieu d'une chute. Les <b>mêmes tuyaux</b>
+    servent aux deux camps : en phase ennemie, ce sont les ennemis qui reçoivent les <code>ActionStateMachine</code>, et ils
+    jouent avec les mêmes <code>moveTo</code>, <code>attack</code> et <code>endTurn</code> que le joueur.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="ia"><span class="step-no">8b</span>La phase ennemie : l'IA à notes</h2>
+  <p>L'IA fonctionne comme celle de Larian (Divinity, Baldur's Gate 3) : à chaque décision, elle énumère <b>tous</b> les
+    coups possibles de ses unités avec les vraies règles, donne une <b>note</b> à chacun, et joue le meilleur. Puis elle
+    recommence avec le jeu tel qu'il est devenu. Pas de machine à états par situation : ce sont les règles qui génèrent
+    les coups, l'IA ne fait que les comparer.</p>
+  <div class="flow">
+    <div class="box"><b>Récolter</b><span><code>AiHelper</code> : coups, prévisions, distances, danger</span></div>
+    <div class="arrow">→</div>
+    <div class="box"><b>Noter</b><span><code>AiScoreHelper</code> : somme pondérée, selon les composants</span></div>
+    <div class="arrow">→</div>
+    <div class="box"><b>Jouer le meilleur</b><span><code>EnemyTurn</code>, sur plusieurs images</span></div>
+    <div class="arrow">→</div>
+    <div class="box"><b>Recommencer</b><span>jusqu'à ce que tous les ennemis aient joué</span></div>
+  </div>
+
+  <h3>Récolter : tous les coups possibles</h3>
+  <p><code>AiHelper::candidates</code> liste, pour chaque case atteignable (sa propre case comprise), le coup « aller là »,
+    puis « aller là et attaquer » pour chaque attaque utilisable et chaque adversaire à portée depuis cette case.
+    <code>forecastFrom</code> donne la prévision comme si l'ennemi était déjà sur la case : il y est posé le temps du
+    calcul, puis remis à sa place. Le bonus de case, la portée et la riposte viennent donc de
+    <code>AttackHelper::forecast</code>, sans rien réécrire. <code>dangerOn</code> estime ce que les adversaires
+    pourront lui infliger sur cette case au prochain tour.</p>
+
+  <h3>Noter : tout est en PV</h3>
+<pre>note = damage × dégâts + kill × KO + attack × (attaque ?) + approach × cases gagnées
+       − counter × riposte − death × (riposte mortelle) − danger × danger − walk × marche
+       (+ priority si la cible porte AiPriorityTarget)</pre>
+  <table>
+    <tr><th>Critère</th><th>Ce qu'on mesure</th></tr>
+    <tr><td>damage</td><td>dégâts prévus × chance de toucher, bornés aux PV de la cible</td></tr>
+    <tr><td>kill</td><td>chance que la cible tombe</td></tr>
+    <tr><td>attack</td><td>1 si le coup contient une attaque : « l'envie de frapper »</td></tr>
+    <tr><td>approach</td><td>cases gagnées (à pied, murs contournés) vers l'adversaire le plus proche</td></tr>
+    <tr><td>counter / death</td><td>riposte prévue × sa chance de toucher (si la cible survit) ; chance qu'elle me mette KO</td></tr>
+    <tr><td>danger</td><td>dégâts que les adversaires pourront m'infliger sur la case d'arrivée au prochain tour</td></tr>
+    <tr><td>walk</td><td>cases parcourues : à note égale, le chemin le plus court</td></tr>
+  </table>
+  <p>Il n'y a aucune règle « si à portée, alors attaquer » : un coup sans attaque plafonne à
+    <code>approach × déplacement</code>, alors qu'une attaque rapporte <code>attack + damage × dégâts</code>. C'est la
+    comparaison des notes qui fait frapper ou avancer.</p>
+
+  <h3>Les poids : l'archétype de chaque ennemi</h3>
+  <p>Les poids sont un composant, <code>AiWeights</code>, posé sur chaque ennemi au chargement d'après son
+    <code>"archetype"</code> dans <code>map.json</code>. Un archétype ne change que des nombres :</p>
+  <table>
+    <tr><th>Archétype</th><th>damage</th><th>kill</th><th>attack</th><th>approach</th><th>counter</th><th>death</th><th>danger</th><th>walk</th><th>Comportement</th></tr>
+    <tr><td><code>guard</code></td><td>1</td><td>30</td><td>5</td><td>0,5</td><td>1</td><td>20</td><td>0,5</td><td>0,1</td><td>prudent : tape à distance, évite la riposte, avance peu</td></tr>
+    <tr><td><code>brute</code></td><td>1</td><td>30</td><td>10</td><td>2</td><td>0,3</td><td>0</td><td>0</td><td>0,1</td><td>fonce, frappe dès qu'il peut, cherche la case bonus</td></tr>
+    <tr><td><code>coward</code></td><td>1</td><td>50</td><td>0</td><td>0,5</td><td>3</td><td>60</td><td>2</td><td>0,1</td><td>ne prend pas de risque, achève volontiers</td></tr>
+  </table>
+  <p>Exemple : un Racaillou (Jet-Pierres, portée 1–2) veut taper Gobou, qui riposte au contact. Le <code>guard</code>
+    tape <b>à 2 cases</b> (pas de riposte) ; la <code>brute</code> se colle à lui <b>sur la case Attaque</b> pour faire
+    2 dégâts de plus, la riposte lui coûtant peu. Les tests vérifient exactement ce cas.</p>
+
+  <h3>Les drapeaux</h3>
+  <ul>
+    <li><code>AiDormant</code> sur un ennemi : seul « rester sur place sans attaquer » est permis.</li>
+    <li><code>AiPriorityTarget</code> sur une cible : bonus <code>priority</code> pour l'attaquer.</li>
+  </ul>
+  <p>Chaque nouveau drapeau n'est qu'un tag et un terme de la note. <b>Équilibrer</b>, c'est changer des poids ou poser
+    des drapeaux, sans toucher à la logique.</p>
+
+  <h3>Qui joue en premier</h3>
+  <p><code>AiScoreHelper::best</code> compare les meilleurs coups de <b>tous</b> les ennemis qui n'ont pas encore joué et
+    prend le plus haut. Celui qui peut achever un allié passe donc en premier, et les autres recalculent ensuite avec le
+    nouveau plateau. En cas d'égalité, le départage est fixe (ordre de création, puis case) : la même situation donne
+    toujours le même coup.</p>
+
+  <h3>L'exécution, image par image</h3>
+  <div class="grid-2">
+    <div>
+      <p><code>EnemyTurn</code>, commun à toutes les IA, joue chaque décision avec un composant <code>AiOrder</code> sur
+        l'ennemi qui agit :</p>
+      <table>
+        <tr><th>Étape</th><th>Ce qui se passe</th><th>Suivante quand</th></tr>
+        <tr><td>Focus</td><td>cadre orange sur l'ennemi</td><td>0,3 s</td></tr>
+        <tr><td>Move</td><td><code>moveTo</code> (ou rien)</td><td>la marche est finie</td></tr>
+        <tr><td>Aim</td><td>cadre rouge sur la cible</td><td>0,4 s</td></tr>
+        <tr><td>Attack</td><td><code>equipMove</code> puis <code>attack</code></td><td>la chute éventuelle est finie</td></tr>
+        <tr><td>End</td><td><code>endTurn</code>, <code>AiOrder</code> retiré</td><td>tout de suite</td></tr>
+      </table>
+      <p>Une décision impossible passe à End, un ennemi KO par la riposte disparaît avec son <code>AiOrder</code>, et un
+        plafond d'actions par phase (<code>AiRules.hpp</code>) évite toute boucle infinie. Pendant ce temps, le joueur
+        peut bouger le curseur et zoomer, mais <code>Accept</code> et <code>Cancel</code> sont refusés.</p>
+    </div>
+    <figure>
+      <img src="apercu_ia.png" alt="Un Racaillou vise Ouisticram">
+      <figcaption>Tour 4, phase ennemie : un Racaillou <code>brute</code> a foncé et vise Ouisticram à 2 cases. Ramboum
+        et le dernier Racaillou dorment encore.</figcaption>
+    </figure>
+  </div>
+
+  <h3>Une classe par niveau : le script de la rencontre</h3>
+  <p>Chaque niveau a sa classe d'IA, nommée dans <code>map.json</code> (<code>"ai": "stage01"</code>) et créée au
+    chargement par <code>EnemyAiFactory</code>. Elle ne choisit pas les coups : elle pose ou retire des drapeaux, ou change
+    des poids, avant chaque décision. Sans <code>"ai"</code>, c'est <code>IdleAi</code> : les ennemis ne jouent pas.</p>
+<pre><span class="c">// La grotte : vague 1 = les ennemis éveillés (deux Racaillou "brute") ;</span>
+<span class="c">// vague 2 = les "dormant" (Ramboum, le dernier Racaillou), réveillés quand la vague 1 est tombée.</span>
+<span class="k">void</span> Stage01Ai::beforeDecision(<span class="t">entt::registry</span>&amp; registry)
+{
+    <span class="k">for</span> (<span class="k">const</span> <span class="t">entt::entity</span> enemy : AiHelper::enemiesOnMap(registry)) {
+        <span class="k">if</span> (!registry.all_of&lt;<span class="t">AiDormant</span>&gt;(enemy)) {
+            <span class="k">return</span>;
+        }
+    }
+    registry.clear&lt;<span class="t">AiDormant</span>&gt;();
+}</pre>
+  <p><b>Écrire l'IA d'un nouveau niveau</b> : une classe qui hérite d'<code>EnemyAi</code> et redéfinit
+    <code>startTurn</code> ou <code>beforeDecision</code>, une ligne dans <code>EnemyAiFactory::create</code>, et
+    <code>"ai"</code>, <code>"archetype"</code> et <code>"dormant"</code> dans le <code>map.json</code> du niveau.</p>
 
   <!-- ===================================================================== -->
   <h2><span class="step-no">9</span>Victoire, défaite et écran de fin</h2>
@@ -273,8 +387,9 @@
 
   <h2>Et ensuite</h2>
   <ul>
-    <li><b>IA ennemie</b> : en phase ennemie, chaque ennemi choisira une case et une cible, puis appellera les mêmes
-      <code>moveTo</code> / <code>attack</code> que le joueur.</li>
+    <li><b>D'autres IA</b> : une IA tactique (de nouveaux poids : cible la plus dangereuse, repli quand on est menacé),
+      des scripts plus riches par niveau, des drapeaux comme <code>AiProtect</code> ; et lire les archétypes depuis un
+      fichier JSON pour régler les poids sans recompiler.</li>
     <li><b>Mise en scène du combat</b> : l'échange est déjà calculé ; une scène pourra le rejouer (animations Attack,
       Hurt…) avec <code>AnimWait::Yes</code> le temps de l'afficher.</li>
     <li><b>Dialogues</b> : déclenchés à des moments précis (début de tour, KO, combat entre deux pokémon), avec les

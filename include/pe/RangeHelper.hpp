@@ -3,6 +3,7 @@
 #include <SFML/System/Vector2.hpp>
 #include <entt/entity/registry.hpp>
 
+#include <utility>
 #include <vector>
 
 namespace pe::RangeHelper {
@@ -17,6 +18,9 @@ void clearRanges(entt::registry& registry);
 // BFS 4 directions limite aux points de mouvement. Inclut la case de depart.
 // Murs/eau et ennemis bloquent ; un allie se traverse mais on ne peut pas s'y arreter.
 std::vector<entt::entity> reachableTiles(entt::registry& registry, entt::entity pokemon);
+
+// Les memes cases, avec le nombre de cases a parcourir pour y aller (0 pour la case de depart).
+std::vector<std::pair<entt::entity, int>> moveCosts(entt::registry& registry, entt::entity pokemon);
 
 // Plus court chemin jusqu'a une case ou il peut s'arreter (memes regles que reachableTiles).
 // Cases a traverser dans l'ordre, depart exclu ; vide si la case est inaccessible ou sa propre case.

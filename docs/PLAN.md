@@ -967,3 +967,16 @@ while (window.isOpen()) {
 - `handleInputEvent` (Game.cpp) : commun `Quit`, `ToggleDebug`, `CursorMove`, `Accept` sur une réplique ; combat `Accept` / `Cancel` / `Zoom`. `CameraHelper` défile d'après le curseur, et sait convertir pixel ↔ monde sans fenêtre (`pixelToWorld`, `worldToPixel`).
 - `Renderer::drawCursor` dessine la flèche ; l'ancien `drawCursor` (cadres de case) devient `drawTileFrames`. Textes des panneaux : « valider » au lieu de « clic ».
 - Docs : nouvelle section « Les entrées » dans `architecture.html` ; `tour-de-jeu.html`, `cinematique.html`, README (tableau des touches).
+
+---
+
+# Étape 9 — L'IA des ennemis : un système à notes (fait)
+
+- Façon Larian (Divinity, BG3) : à chaque décision, l'IA énumère tous les coups avec les vraies règles, les note, joue le meilleur, puis recommence.
+- Mêmes tuyaux pour les deux camps : en phase ennemie, `ActionStateMachine` sur les ennemis ; l'IA appelle `moveTo`, `equipMove`, `attack`, `endTurn` ; pas d'`InputEvent`.
+- `AiHelper` (récolter) : `enemiesOnMap`, `unitsToAct`, `opponents`, `candidates` (cases atteignables × attaques × cibles à portée), `forecastFrom` (unité posée sur la case le temps du calcul), `threatsAgainst` / `dangerOn`, distances à pied (`opponentDistanceField`). `RangeHelper::moveCosts` ajouté.
+- `AiScoreHelper` (noter) : `AiScore` détaillé, tout en PV ; `bestFor`, `best` (toutes les unités, départage stable).
+- `AiWeights` par ennemi, archétypes `guard`, `brute`, `coward` (`"archetype"` dans map.json) ; un poids `death` (riposte mortelle) s'ajoute au tableau prévu. Drapeaux `AiDormant` (`"dormant": true`) et `AiPriorityTarget`.
+- Une classe par niveau (`EnemyAi`, `"ai"` dans map.json, `EnemyAiFactory`, `IdleAi` par défaut, `EnemyBrain` dans le ctx). `Stage01Ai` : quand plus aucun ennemi n'est éveillé, les dormants se réveillent.
+- `EnemyTurn` : `AiOrder` Focus → Move → Aim → Attack → End, pauses dans `AiRules.hpp`, plafond d'actions. Cadre orange sur l'ennemi qui joue, rouge sur sa cible.
+- La grotte : deux Racaillou `brute` éveillés, Ramboum et le 3e Racaillou `guard` endormis.

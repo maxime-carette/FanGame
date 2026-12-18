@@ -101,6 +101,7 @@
       <li><a href="#selected"><span>Selected / Targeted</span></a></li>
       <li><a href="#acted"><span>HasActed</span><span>tag</span></a></li>
       <li><a href="#ko"><span>Fainted / Fainting</span></a></li>
+      <li><a href="#ai"><span>AiWeights / AiOrder</span><span>IA</span></a></li>
       <li class="sep">en cinématique seulement</li>
       <li><a href="#actor"><span>ScriptActor / Hidden</span></a></li>
     </ul>
@@ -270,8 +271,8 @@ autres stats = 2 × base × niveau / 100 + 5</pre>
     <p>Posés par <code>CombatStage</code> et les helpers du combat, tous retirés par <code>CombatStage::unload</code>.</p>
 
     <section class="comp" id="machine" data-expr="Determined" data-anim="idle">
-      <h2><code>ActionStateMachine</code><span class="tag temp">phase joueur</span></h2>
-      <p>Ce que le pokémon peut encore faire ce tour-ci. Posée neuve (Idle) sur chaque allié au début de la phase joueur.</p>
+      <h2><code>ActionStateMachine</code><span class="tag temp">camp actif</span></h2>
+      <p>Ce que le pokémon peut encore faire ce tour-ci. Posée neuve (Idle) sur chaque allié au début de la phase joueur, et sur chaque <b>ennemi</b> au début de la phase ennemie : les deux camps jouent avec les mêmes règles.</p>
       <p>
         <span class="state-pill">Idle</span> → <span class="state-pill">Moved</span> → <span class="state-pill">End</span>
       </p>
@@ -295,7 +296,7 @@ autres stats = 2 × base × niveau / 100 + 5</pre>
     <section class="comp" id="acted" data-expr="Sigh" data-anim="idle-grey">
       <h2><code>HasActed</code><span class="tag temp">tag</span></h2>
       <p>Posé quand la machine arrive à <code>End</code>. Le pokémon est dessiné <b>grisé</b> et n'est plus sélectionnable.
-        Quand tous les alliés sur la carte l'ont, c'est la phase ennemie ; au tour suivant, tous les <code>HasActed</code>
+        Quand tous les alliés sur la carte l'ont, c'est la phase ennemie ; les ennemis qui ont joué le reçoivent aussi. À chaque changement de phase, tous les <code>HasActed</code>
         sont retirés.</p>
     </section>
 
@@ -311,6 +312,22 @@ autres stats = 2 × base × niveau / 100 + 5</pre>
           attend la fin, et les conditions de victoire / défaite aussi. À la fin : ennemi détruit, allié masqué, verrou
           libéré.</li>
       </ul>
+    </section>
+
+    <!-- ---------------------------------------------------------------- -->
+    <section class="comp" id="ai" data-expr="Angry" data-anim="walk">
+      <h2><code>AiWeights</code> / <code>AiDormant</code> / <code>AiOrder</code><span class="tag enemy">ennemis</span></h2>
+      <p>Les composants de l'IA, posés sur les <b>ennemis</b> seulement (Évoli ne les a jamais) :</p>
+      <ul>
+        <li><code>AiWeights</code> : les poids de la note de ses coups, d'après son <code>"archetype"</code>
+          (<code>guard</code>, <code>brute</code>, <code>coward</code>). Une copie par ennemi : la classe du niveau peut la
+          changer en cours de combat.</li>
+        <li><code>AiDormant</code> (tag) : il dort, et ne peut que rester sur place. <code>AiPriorityTarget</code> (tag),
+          posé sur une cible : l'IA la vise en priorité.</li>
+        <li><code>AiOrder</code> : posé sur l'ennemi qui est en train de jouer un coup (où aller, qui attaquer, à quelle
+          étape il en est). Retiré à la fin de son action.</li>
+      </ul>
+      <p>Le détail est dans <a href="tour-de-jeu.html#ia">« La phase ennemie : l'IA à notes »</a>.</p>
     </section>
 
     <!-- ================================================================ -->

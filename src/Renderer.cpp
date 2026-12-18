@@ -5,6 +5,7 @@
 #include "pe/MovementHelper.hpp"
 #include "pe/Resources.hpp"
 #include "pe/components/ActionComponents.hpp"
+#include "pe/components/AiComponents.hpp"
 #include "pe/components/CinematicComponents.hpp"
 #include "pe/components/MapComponents.hpp"
 #include "pe/components/MovementComponents.hpp"
@@ -163,6 +164,19 @@ void drawTileFrames(entt::registry& registry, sf::RenderTarget& target)
         if (info.tile != entt::null) {
             drawTileRect(target, tileOrigin(registry.get<TileInfo>(info.tile), map->tileSize), ts, 0.f,
                          sf::Color(255, 40, 40, 60), sf::Color(255, 60, 60), 2.f);
+        }
+    }
+    // Tour ennemi : cadre orange sur l'unite qui joue, rouge sur sa cible pendant qu'elle vise.
+    for (auto [entity, info, order] : registry.view<PokemonInfo, AiOrder>(entt::exclude<Walking>).each()) {
+        if (info.tile != entt::null) {
+            drawTileRect(target, tileOrigin(registry.get<TileInfo>(info.tile), map->tileSize), ts, 0.f,
+                         sf::Color::Transparent, sf::Color(255, 150, 40), 2.f);
+        }
+        const entt::entity aimed = order.decision.target;
+        const bool aiming = order.step == AiStep::Aim || order.step == AiStep::Attack;
+        if (aiming && registry.valid(aimed) && registry.get<PokemonInfo>(aimed).tile != entt::null) {
+            drawTileRect(target, tileOrigin(registry.get<TileInfo>(registry.get<PokemonInfo>(aimed).tile), map->tileSize),
+                         ts, 0.f, sf::Color(255, 40, 40, 60), sf::Color(255, 60, 60), 2.f);
         }
     }
     if (mouse.hoveredTile != entt::null) {

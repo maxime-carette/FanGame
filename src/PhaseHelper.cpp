@@ -2,6 +2,7 @@
 
 #include "pe/ActionStateHelper.hpp"
 #include "pe/CombatRules.hpp"
+#include "pe/EnemyTurn.hpp"
 #include "pe/InputLock.hpp"
 #include "pe/PortraitHelper.hpp"
 #include "pe/components/ActionComponents.hpp"
@@ -50,9 +51,17 @@ void startPlayerPhase(entt::registry& registry)
 void startEnemyPhase(entt::registry& registry)
 {
     ActionStateHelper::deselect(registry);
+    registry.clear<HasActed>();
     registry.clear<ActionStateMachine>();
+    // Les memes tuyaux que pour le joueur : une machine a etats neuve (Idle) pour chaque ennemi present.
+    for (auto [entity, info] : registry.view<PokemonInfo>(entt::exclude<Playable>).each()) {
+        if (info.tile != entt::null) {
+            registry.emplace<ActionStateMachine>(entity);
+        }
+    }
     healOnTiles(registry, false);
     registry.ctx().get<StageState>().phase = Phase::Enemy;
+    EnemyTurn::start(registry); // l'IA du niveau se reveille
 }
 
 bool allPlayersActed(entt::registry& registry)
@@ -70,14 +79,14 @@ bool allPlayersActed(entt::registry& registry)
     return anyPlayer;
 }
 
-void update(entt::registry& registry)
+void update(entt::registry& registry, float dt)
 {
     auto& state = registry.ctx().get<StageState>();
     if (state.outcome != Outcome::None) {
         return; // stage termine
     }
     if (InputLock::isLocked(registry)) {
-        return; // on attend la fin de ce qui bloque (chute au KO...)
+        return; // on attend la fin de ce qui bloque (marche, chute au KO, replique...)
     }
     switch (state.phase) {
     case Phase::Player:
@@ -86,9 +95,11 @@ void update(entt::registry& registry)
         }
         break;
     case Phase::Enemy:
-        // Pas encore d'IA : les ennemis ne font rien, on rend la main au joueur.
-        ++state.turn;
-        startPlayerPhase(registry);
+        // L'IA joue ses coups un par un (EnemyTurn) ; quand elle a fini, tour suivant.
+        if (EnemyTurn::update(registry, dt)) {
+            ++state.turn;
+            startPlayerPhase(registry);
+        }
         break;
     }
 }

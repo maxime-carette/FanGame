@@ -144,6 +144,18 @@ std::vector<entt::entity> reachableTiles(entt::registry& registry, entt::entity 
     return search(registry, pokemon).stoppable;
 }
 
+std::vector<std::pair<entt::entity, int>> moveCosts(entt::registry& registry, entt::entity pokemon)
+{
+    const Search s = search(registry, pokemon);
+    std::vector<std::pair<entt::entity, int>> result;
+    result.reserve(s.stoppable.size());
+    for (const entt::entity tile : s.stoppable) {
+        const sf::Vector2i pos = registry.get<TileInfo>(tile).pos;
+        result.emplace_back(tile, s.cost[pos.y * s.width + pos.x]);
+    }
+    return result;
+}
+
 std::vector<entt::entity> pathTo(entt::registry& registry, entt::entity pokemon, entt::entity tile)
 {
     const Search s = search(registry, pokemon);

@@ -120,6 +120,7 @@ pe::initLibraries(registry, window);
     <tr><td>ScreenFade</td><td>Le fondu de l'écran vers / depuis le noir</td><td>remis à zéro à chaque stage</td></tr>
     <tr><td>RosterSnapshot</td><td>La copie du roster pour « Recommencer »</td><td>reprise à chaque stage</td></tr>
     <tr><td>CombatConditions</td><td>Conditions de victoire / défaite du combat en cours</td><td>lues à chaque combat</td></tr>
+    <tr><td>EnemyBrain</td><td>L'IA du niveau en cours (<code>"ai"</code> de <code>map.json</code>), voir <a href="tour-de-jeu.html#ia">la phase ennemie</a></td><td>créée à chaque combat, détruite à la fin</td></tr>
     <tr><td>CinematicScript</td><td>La file de commandes de la cinématique en cours</td><td>lue à chaque cinématique</td></tr>
     <tr><td>StageResources</td><td>L'image de fond du stage</td><td>libérée à la fin du stage</td></tr>
     <tr><td>LastCombat</td><td>Résultat du dernier échange, pour l'interface</td><td>remis à zéro à chaque stage</td></tr>
@@ -238,8 +239,8 @@ terrain
   <ol start="6">
     <li><b>Bonus</b> : marque les cases de <code>bonuses</code> (attaque, attaque spé., défenses, soin).</li>
     <li><b>Nos pokémon</b> : place le roster sur <code>playerSpawns</code>, dans l'ordre.</li>
-    <li><b>Ennemis</b> : crée chaque ennemi et le place.</li>
-    <li><b>Conditions</b> de victoire et de défaite (<code>"victory"</code>, <code>"defeat"</code>). Phase joueur, tour 1.</li>
+    <li><b>Ennemis</b> : crée chaque ennemi et le place, avec ses poids d'IA (<code>"archetype"</code> : <code>guard</code>, <code>brute</code> ou <code>coward</code>, <code>guard</code> par défaut) et, si <code>"dormant": true</code>, le drapeau <code>AiDormant</code>.</li>
+    <li><b>Conditions</b> de victoire et de défaite (<code>"victory"</code>, <code>"defeat"</code>), puis <b>l'IA du niveau</b> : la classe nommée par <code>"ai"</code> (<code>IdleAi</code> sans <code>"ai"</code>), rangée dans <code>EnemyBrain</code>. Voir <a href="tour-de-jeu.html#ia">la phase ennemie</a>. Phase joueur, tour 1.</li>
   </ol>
   <p><b>Cinématique</b> (<code>CinematicStage::load</code>) : les <code>actors</code> et la file du <code>script</code>
     (voir <a href="cinematique.html">4. Les cinématiques</a>).</p>

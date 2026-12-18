@@ -3,15 +3,16 @@
   "background": "background.png",
   "terrain": "background.pmdmap",
   "victory": { "type": "defeatAll" },
+  "ai": "stage01",
   "playerSpawns": [
     { "x": 4, "y": 14 },
     { "x": 5, "y": 14 },
     { "x": 6, "y": 14 }
   ],
   "enemies": [
-    { "pokemonId": 294, "level": 6, "x": 5, "y": 1 },
-    { "pokemonId": 74,  "level": 4, "x": 3, "y": 2 },
-    { "pokemonId": 74,  "level": 4, "x": 7, "y": 2 },
-    { "pokemonId": 74,  "level": 4, "x": 9, "y": 3 }
+    { "pokemonId": 294, "level": 6, "x": 5, "y": 1, "archetype": "guard", "dormant": true },
+    { "pokemonId": 74,  "level": 4, "x": 3, "y": 2, "archetype": "brute" },
+    { "pokemonId": 74,  "level": 4, "x": 7, "y": 2, "archetype": "brute" },
+    { "pokemonId": 74,  "level": 4, "x": 9, "y": 3, "archetype": "guard", "dormant": true }
   ]
 }

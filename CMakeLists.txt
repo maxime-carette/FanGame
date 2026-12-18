@@ -53,7 +53,14 @@ add_library(pe_core STATIC
     src/CombatStage.cpp
     src/CameraHelper.cpp
     src/Database.cpp
+    src/EnemyTurn.cpp
     src/DialogueHelper.cpp
+    src/ai/AiArchetypes.cpp
+    src/ai/AiHelper.cpp
+    src/ai/AiScoreHelper.cpp
+    src/ai/EnemyAi.cpp
+    src/ai/EnemyAiFactory.cpp
+    src/ai/Stage01Ai.cpp
     src/FadeHelper.cpp
     src/Game.cpp
     src/InputLock.cpp

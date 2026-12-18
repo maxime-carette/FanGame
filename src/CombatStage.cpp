@@ -11,6 +11,10 @@
 #include "pe/RangeHelper.hpp"
 #include "pe/Renderer.hpp"
 #include "pe/StageCommon.hpp"
+#include "pe/ai/AiArchetypes.hpp"
+#include "pe/ai/EnemyAi.hpp"
+#include "pe/ai/EnemyAiFactory.hpp"
+#include "pe/components/AiComponents.hpp"
 #include "pe/components/ActionComponents.hpp"
 #include "pe/components/CombatComponents.hpp"
 #include "pe/components/MapComponents.hpp"
@@ -97,9 +101,16 @@ void load(entt::registry& registry, const std::vector<entt::entity>& roster, con
                                                            enemy.value("level", 1));
         PokemonFactory::markStageEntity(registry, pokemon);
         StageCommon::placePokemon(registry, pokemon, tile, "ennemi");
+        // IA : les poids de son archetype (guard par defaut) et le drapeau "dort" s'il est demande.
+        registry.emplace<AiWeights>(pokemon, AiArchetypes::byName(enemy.value("archetype", std::string("guard"))));
+        if (enemy.value("dormant", false)) {
+            registry.emplace<AiDormant>(pokemon);
+        }
     }
 
     registry.ctx().insert_or_assign(parseConditions(json));
+    // L'IA du niveau (une classe par niveau, champ "ai" ; sans "ai" : IdleAi).
+    registry.ctx().insert_or_assign(EnemyBrain{EnemyAiFactory::create(json.value("ai", std::string()))});
     registry.ctx().get<LastCombat>() = {};
     auto& state = registry.ctx().get<StageState>();
     state.turn = 1;
@@ -188,7 +199,7 @@ void update(entt::registry& registry, sf::RenderWindow& window, float dt)
 {
     CameraHelper::update(registry, window, dt);
     consumeArrivals(registry);
-    PhaseHelper::update(registry);
+    PhaseHelper::update(registry, dt);
     // A chaque frame : la camera peut bouger alors que le curseur reste immobile.
     CursorHelper::refresh(registry, window.getSize());
     MovementHelper::updatePreview(registry); // fleche vers la case survolee
@@ -217,6 +228,10 @@ void unload(entt::registry& registry)
         PortraitHelper::updateFromHealth(registry, entity); // quitte Pain
     }
     registry.clear<Fainted, HasActed, ActionStateMachine, Selected, Targeted, PathPreview>();
+    registry.clear<AiOrder, AiDormant, AiPriorityTarget, AiWeights>();
+    if (auto* brain = registry.ctx().find<EnemyBrain>()) {
+        brain->ai.reset(); // l'IA du niveau disparait avec lui
+    }
 }
 
 } // namespace pe::CombatStage

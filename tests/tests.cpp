@@ -4,6 +4,7 @@
 #include "pe/InputLock.hpp"
 #include "pe/AttackHelper.hpp"
 #include "pe/CinematicStage.hpp"
+#include "pe/CombatRules.hpp"
 #include "pe/CombatStage.hpp"
 #include "pe/FadeHelper.hpp"
 #include "pe/Database.hpp"
@@ -19,6 +20,11 @@
 #include "pe/PortraitHelper.hpp"
 #include "pe/RangeHelper.hpp"
 #include "pe/StageCommon.hpp"
+#include "pe/ai/AiArchetypes.hpp"
+#include "pe/ai/AiHelper.hpp"
+#include "pe/ai/AiScoreHelper.hpp"
+#include "pe/ai/EnemyAi.hpp"
+#include "pe/components/AiComponents.hpp"
 #include "pe/components/CameraComponents.hpp"
 #include "pe/components/CinematicComponents.hpp"
 #include "pe/components/CursorComponents.hpp"
@@ -426,11 +432,11 @@ static void testActions()
     CHECK(!r.ctx().get<pe::LastCombat>().result.countered);
 
     // Tout le monde a joue : phase ennemie, puis retour au tour 2 avec des machines neuves
-    pe::PhaseHelper::update(r);
+    pe::PhaseHelper::update(r, 0.f);
     CHECK(r.ctx().get<pe::StageState>().phase == pe::Phase::Enemy);
     clickCell(r, 4, 13);                                  // clics ignores
     CHECK(ash::selected(r) == entt::null);
-    pe::PhaseHelper::update(r);
+    pe::PhaseHelper::update(r, 0.f);
     CHECK(r.ctx().get<pe::StageState>().turn == 2);
     for (auto p : roster) {
         CHECK(ash::stateOf(r, p) == ActionState::Idle);
@@ -725,14 +731,14 @@ static void testAnimations()
     for (auto p : roster) {
         r.emplace_or_replace<pe::HasActed>(p);
     }
-    pe::PhaseHelper::update(r);
+    pe::PhaseHelper::update(r, 0.f);
     CHECK(r.ctx().get<pe::StageState>().phase == pe::Phase::Player); // pas de changement de phase
     r.destroy(lock);
     CHECK(!pe::InputLock::isLocked(r));
     CHECK(ash::equipMove(r, evoli, 1));
-    pe::PhaseHelper::update(r);
+    pe::PhaseHelper::update(r, 0.f);
     CHECK(r.ctx().get<pe::StageState>().phase == pe::Phase::Enemy);
-    pe::PhaseHelper::update(r);                // retour phase joueur, tour 2
+    pe::PhaseHelper::update(r, 0.f);                // retour phase joueur, tour 2
 
     // KO d'un allie qui a Faint : hors carte tout de suite, dessine et bloquant pendant la chute
     pe::AttackHelper::knockOut(r, evoli);
@@ -881,11 +887,11 @@ static void testMovement()
     }
     ash::handleClick(r2, tileAt(r2, 4, 13));
     ash::handleClick(r2, tileAt(r2, 4, 10));
-    pe::PhaseHelper::update(r2);
+    pe::PhaseHelper::update(r2, 0.f);
     CHECK(r2.ctx().get<pe::StageState>().phase == pe::Phase::Player);
     mv::update(r2, 1.f);
     ash::endTurn(r2, roster2[1]);
-    pe::PhaseHelper::update(r2);
+    pe::PhaseHelper::update(r2, 0.f);
     CHECK(r2.ctx().get<pe::StageState>().phase == pe::Phase::Enemy);
 
     pe::unloadStage(r);
@@ -1134,8 +1140,8 @@ static void testStages(const fs::path& tmp)
         for (auto p : roster) {
             pe::ActionStateHelper::endTurn(r, p);
         }
-        pe::PhaseHelper::update(r);                                   // phase ennemie
-        pe::PhaseHelper::update(r);                                   // tour 2
+        pe::PhaseHelper::update(r, 0.f);                                   // phase ennemie
+        pe::PhaseHelper::update(r, 0.f);                                   // tour 2
         pe::CombatStage::checkConditions(r);
         CHECK(r.ctx().get<pe::StageState>().outcome == pe::Outcome::Victory);
         pe::unloadStage(r);
@@ -1196,7 +1202,7 @@ static void testDialogues(const fs::path& tmp)
     for (auto p : roster) {
         r.emplace_or_replace<pe::HasActed>(p);
     }
-    pe::PhaseHelper::update(r);
+    pe::PhaseHelper::update(r, 0.f);
     CHECK(r.ctx().get<pe::StageState>().phase == pe::Phase::Player);    // la phase attend
     r.clear<pe::HasActed>();
     dh::confirm(r);
@@ -1355,6 +1361,300 @@ static void testInputs()
     CHECK(pe::CursorHelper::hoveredTile(r) == entt::null && pe::CursorHelper::hoveredPokemon(r) == entt::null);
 }
 
+// Une image de combat sans fenetre : ce que fait CombatStage::update, hors camera et curseur.
+static void combatFrame(entt::registry& r, float dt)
+{
+    pe::MovementHelper::update(r, dt);
+    pe::AnimationHelper::update(r, dt);
+    pe::CombatStage::consumeArrivals(r);
+    pe::PhaseHelper::update(r, dt);
+    pe::CombatStage::checkConditions(r);
+}
+
+// Joue des images jusqu'au retour en phase joueur (ou la fin du combat). Renvoie le nombre d'images.
+static int playEnemyPhase(entt::registry& r)
+{
+    auto& state = r.ctx().get<pe::StageState>();
+    int frames = 0;
+    while (state.phase == pe::Phase::Enemy && state.outcome == pe::Outcome::None && frames < 5000) {
+        combatFrame(r, 1.f / 60.f);
+        ++frames;
+    }
+    return frames;
+}
+
+// Retire un allie de la carte (pour isoler une situation).
+static void offMap(entt::registry& r, entt::entity pokemon)
+{
+    r.get<pe::PokemonInfo>(pokemon).tile = entt::null;
+}
+
+static void testEnemyAi(const fs::path& tmp)
+{
+    std::cout << "IA des ennemis\n";
+    namespace ai = pe::AiHelper;
+    namespace sc = pe::AiScoreHelper;
+    using pe::AiDormant;
+
+    // Un Racaillou seul face a Gobou, sur test_combat. Case Attaque en (4,11), juste au-dessus de Gobou.
+    const auto duel = writeCombatVariant(tmp, "ai_duel.json", {
+        {"ai", "stage01"},
+        {"bonuses", nlohmann::json::array({{{"x", 4}, {"y", 11}, {"type", "attack"}}})},
+        {"enemies", nlohmann::json::array({{{"pokemonId", 74}, {"level", 4}, {"x", 4}, {"y", 8}, {"archetype", "guard"}}})}});
+
+    entt::registry r;
+    pe::initData(r);
+    r.ctx().get<pe::CombatRng>().engine.seed(42);
+    auto roster = pe::createNewGame(r, kTestRoster);
+    pe::loadStage(r, roster, duel);
+    const auto gobou = roster[1];
+    offMap(r, roster[0]);
+    offMap(r, roster[2]);
+    offMap(r, roster[3]);
+    teleport(r, gobou, 4, 12);
+    auto& gobouStats = r.get<pe::PokemonStats>(gobou);
+    gobouStats.hp = gobouStats.maxHp = 100;                      // pas de KO dans ces calculs
+    const auto rac = ai::enemiesOnMap(r).front();
+    gobouStats.attack = r.get<pe::PokemonStats>(rac).defense + 2;  // riposte (Charge) = 6 degats
+    r.get<pe::PokemonMovePool>(gobou).equipped = 0;                // Charge : portee 1
+    pe::PhaseHelper::startEnemyPhase(r);
+
+    // --- Recolter ---------------------------------------------------------------------
+    const int rock = 1; // Jet-Pierres (portee 1-2), Charge = 0
+    const auto above = tileAt(r, 4, 11), twoAbove = tileAt(r, 4, 10);
+    const auto onBonus = ai::forecastFrom(r, rac, above, rock, gobou);
+    const auto atRange = ai::forecastFrom(r, rac, twoAbove, rock, gobou);
+    CHECK(onBonus.damage == atRange.damage + pe::CombatRules::kTileBonus); // bonus de la case Attaque
+    CHECK(onBonus.counter && onBonus.counterDamage == 6);                // collé : Gobou riposte
+    CHECK(!atRange.counter);                                             // a 2 cases : Charge ne porte pas
+    CHECK(r.get<pe::PokemonInfo>(rac).tile == tileAt(r, 4, 8));          // remis sur sa case
+    CHECK(ai::dangerOn(r, rac, tileAt(r, 1, 1)) == 0.f);                 // loin de Gobou
+    CHECK(ai::dangerOn(r, rac, above) > 0.f);                            // a cote de Gobou
+    CHECK(ai::distanceToNearestOpponent(r, rac, tileAt(r, 4, 8)) == 4);
+
+    // --- Archetypes : guard tape a distance, brute va sur la case bonus -----------------
+    auto chosen = sc::bestFor(r, rac);
+    CHECK(chosen && chosen->target == gobou && chosen->tile == twoAbove);
+    r.replace<pe::AiWeights>(rac, pe::AiArchetypes::brute());            // changer les poids change le coup
+    chosen = sc::bestFor(r, rac);
+    CHECK(chosen && chosen->target == gobou && chosen->tile == above);
+
+    // Un coup qui tue vaut plus que le meme coup sans KO
+    const ai::AiCandidate ranged{rac, twoAbove, gobou, rock, 2};
+    const float noKill = sc::score(r, ranged).total;
+    gobouStats.hp = 3;
+    CHECK(sc::score(r, ranged).kill > 0.f && sc::score(r, ranged).total > noKill);
+    gobouStats.hp = 100;
+
+    // AiDormant : seul "rester sur place" est permis
+    r.emplace<AiDormant>(rac);
+    for (const auto& c : ai::candidates(r, rac)) {
+        const bool stay = c.tile == tileAt(r, 4, 8) && !c.attacks();
+        CHECK(sc::score(r, c).forbidden == !stay);
+    }
+    chosen = sc::bestFor(r, rac);
+    CHECK(chosen && chosen->tile == tileAt(r, 4, 8) && !chosen->attacks());
+    r.remove<AiDormant>(rac);
+
+    // Brute sans cible a portee : elle avance au maximum vers Gobou, sans attaquer
+    teleport(r, rac, 4, 1);
+    CHECK(ai::candidates(r, rac).size() > 1);
+    for (const auto& c : ai::candidates(r, rac)) {
+        CHECK(!c.attacks());                                             // personne a portee
+    }
+    chosen = sc::bestFor(r, rac);
+    CHECK(chosen && !chosen->attacks());
+    CHECK(ai::distanceToNearestOpponent(r, rac, chosen->tile) ==
+          ai::distanceToNearestOpponent(r, rac, tileAt(r, 4, 1)) - r.get<pe::PokemonInfo>(rac).movePoints);
+    teleport(r, rac, 4, 8);
+
+    // Coward, seulement Charge (portee 1) : face a une riposte, il ne frappe pas ; il acheve un adversaire a 1 PV
+    r.replace<pe::AiWeights>(rac, pe::AiArchetypes::coward());
+    const auto& pool = r.get<pe::PokemonMovePool>(rac);
+    r.get<pe::MoveInfo>(pool.moves[rock]).pp = 0;
+    chosen = sc::bestFor(r, rac);
+    CHECK(chosen && !chosen->attacks());
+    gobouStats.hp = 1;
+    chosen = sc::bestFor(r, rac);
+    CHECK(chosen && chosen->target == gobou);
+    gobouStats.hp = 100;
+    r.get<pe::MoveInfo>(pool.moves[rock]).pp = 15;
+    r.replace<pe::AiWeights>(rac, pe::AiArchetypes::guard());
+
+    // AiPriorityTarget : Ouisticram de l'autre cote, on le vise lui
+    const auto ouisti = roster[2];
+    teleport(r, ouisti, 5, 10);
+    teleport(r, rac, 4, 10);                                             // colle a Ouisticram, a 2 cases de Gobou
+    r.get<pe::ActionStateMachine>(rac).state = pe::ActionState::Idle;
+    const auto withoutFlag = sc::bestFor(r, rac);
+    const auto other = withoutFlag && withoutFlag->target == ouisti ? gobou : ouisti;
+    r.emplace<pe::AiPriorityTarget>(other);
+    chosen = sc::bestFor(r, rac);
+    CHECK(chosen && chosen->target == other);
+    r.remove<pe::AiPriorityTarget>(other);
+    offMap(r, ouisti);
+    pe::unloadStage(r);
+
+    // --- best : d'abord l'unite qui peut achever un allie ----------------------------------
+    const auto pair = writeCombatVariant(tmp, "ai_pair.json", {
+        {"ai", "stage01"},
+        {"bonuses", nlohmann::json::array()},
+        {"enemies", nlohmann::json::array({
+            {{"pokemonId", 74}, {"level", 4}, {"x", 2}, {"y", 10}, {"archetype", "brute"}},
+            {{"pokemonId", 74}, {"level", 4}, {"x", 6}, {"y", 10}, {"archetype", "brute"}}})}});
+    pe::loadStage(r, roster, pair);
+    offMap(r, roster[0]);
+    offMap(r, roster[3]);
+    teleport(r, roster[1], 2, 12);       // Gobou, sous le premier Racaillou
+    teleport(r, roster[2], 6, 12);       // Ouisticram, sous le second
+    r.get<pe::PokemonStats>(roster[2]).hp = 1;
+    pe::PhaseHelper::startEnemyPhase(r);
+    const auto enemies = ai::enemiesOnMap(r);
+    const auto first = sc::best(r);
+    CHECK(first && first->unit == enemies[1] && first->target == roster[2]);
+    pe::unloadStage(r);
+    r.get<pe::PokemonStats>(roster[2]).hp = r.get<pe::PokemonStats>(roster[2]).maxHp;
+
+    // --- Erreurs de chargement -----------------------------------------------------------
+    CHECK(throws([&] { pe::loadStage(r, roster, writeCombatVariant(tmp, "ai_bad.json", {{"ai", "personne"}})); }));
+    CHECK(throws([&] {
+        pe::loadStage(r, roster, writeCombatVariant(tmp, "ai_badarch.json", {
+            {"enemies", nlohmann::json::array({{{"pokemonId", 74}, {"level", 4}, {"x", 4}, {"y", 2}, {"archetype", "ninja"}}})}}));
+    }));
+
+    // --- Sans "ai" : IdleAi, la phase ennemie ne fait rien -----------------------------------
+    pe::loadStage(r, roster, "res/stage/test_combat/map.json");
+    CHECK(r.ctx().get<pe::EnemyBrain>().ai != nullptr);
+    pe::PhaseHelper::startEnemyPhase(r);
+    combatFrame(r, 0.f);
+    CHECK(r.ctx().get<pe::StageState>().phase == pe::Phase::Player && r.ctx().get<pe::StageState>().turn == 2);
+    pe::unloadStage(r);
+
+    // --- La grotte (Stage01Ai) : deux vagues --------------------------------------------------
+    {
+        entt::registry g;
+        pe::initData(g);
+        g.ctx().get<pe::CombatRng>().engine.seed(7);
+        const auto team = pe::createNewGame(g);
+        pe::loadStage(g, team, "res/stage/01/map.json");
+        auto& state = g.ctx().get<pe::StageState>();
+        const auto foes = ai::enemiesOnMap(g);
+        CHECK(foes.size() == 4);
+        const auto ramboum = foes[0], brute1 = foes[1], brute2 = foes[2], last = foes[3];
+        CHECK(g.all_of<AiDormant>(ramboum) && g.all_of<AiDormant>(last));
+        CHECK(!g.all_of<AiDormant>(brute1) && !g.all_of<AiDormant>(brute2));
+        const auto ramboumTile = g.get<pe::PokemonInfo>(ramboum).tile;
+        const auto brute1Tile = g.get<pe::PokemonInfo>(brute1).tile;
+
+        // Tour 1 : nos pokemon passent, les deux brute foncent, les dormants ne bougent pas
+        for (auto p : team) {
+            pe::ActionStateHelper::endTurn(g, p);
+        }
+        combatFrame(g, 0.f);                                             // -> phase ennemie
+        CHECK(state.phase == pe::Phase::Enemy);
+
+        // Pendant la phase ennemie : Accept du joueur ne fait rien, Zoom marche
+        const sf::Vector2u win{1280u, 720u};
+        pe::InputEvent move;
+        move.type = pe::InputEvent::Type::CursorMove;
+        move.position = pe::CursorHelper::cellToPixel(g, win, {5, 14});
+        pe::handleInputEvent(g, win, move);
+        pe::InputEvent accept;
+        accept.type = pe::InputEvent::Type::Accept;
+        pe::handleInputEvent(g, win, accept);
+        CHECK(pe::ActionStateHelper::selected(g) == entt::null);
+        const float zoomBefore = g.get<pe::CameraInfo>(g.view<pe::CameraInfo>().front()).zoom;
+        pe::InputEvent zoom;
+        zoom.type = pe::InputEvent::Type::Zoom;
+        zoom.zoom = 1.f;
+        pe::handleInputEvent(g, win, zoom);
+        CHECK(g.get<pe::CameraInfo>(g.view<pe::CameraInfo>().front()).zoom > zoomBefore);
+
+        const int frames = playEnemyPhase(g);
+        CHECK(frames < 5000);                                            // la phase se termine
+        CHECK(state.phase == pe::Phase::Player && state.turn == 2);
+        CHECK(g.get<pe::PokemonInfo>(ramboum).tile == ramboumTile);      // endormi : sur place
+        CHECK(g.all_of<AiDormant>(ramboum) && g.all_of<AiDormant>(last));
+        CHECK(g.get<pe::PokemonInfo>(brute1).tile != brute1Tile);        // la brute a fonce
+        CHECK(g.view<pe::AiOrder>().empty());
+
+        // Les deux brute KO : a la decision suivante, tout le monde se reveille
+        pe::AttackHelper::knockOut(g, brute1);
+        pe::AttackHelper::knockOut(g, brute2);
+        for (int i = 0; i < 120; ++i) {
+            pe::AnimationHelper::update(g, 1.f / 60.f);                  // fin des chutes
+        }
+        pe::PhaseHelper::startEnemyPhase(g);
+        (void)g.ctx().get<pe::EnemyBrain>().ai->next(g);
+        CHECK(!g.all_of<AiDormant>(ramboum) && !g.all_of<AiDormant>(last));
+        g.clear<pe::AiOrder>();
+        pe::unloadStage(g);
+        CHECK(!g.ctx().get<pe::EnemyBrain>().ai);                       // l'IA disparait avec le niveau
+    }
+
+    // --- KO par la riposte pendant son attaque : la phase continue -----------------------------
+    {
+        entt::registry k;
+        pe::initData(k);
+        k.ctx().get<pe::CombatRng>().engine.seed(3);
+        auto team = pe::createNewGame(k, kTestRoster);
+        pe::loadStage(k, team, writeCombatVariant(tmp, "ai_counter.json", {
+            {"ai", "stage01"},
+            {"bonuses", nlohmann::json::array()},
+            {"enemies", nlohmann::json::array({{{"pokemonId", 74}, {"level", 4}, {"x", 4}, {"y", 11}, {"archetype", "brute"}}})}}));
+        for (auto p : team) {
+            offMap(k, p);
+        }
+        teleport(k, team[1], 4, 12);                                    // Gobou, colle au Racaillou
+        auto& g = k.get<pe::PokemonStats>(team[1]);
+        g.hp = g.maxHp = 200;
+        const auto foe = ai::enemiesOnMap(k).front();
+        const auto& foeStats = k.get<pe::PokemonStats>(foe);
+        g.attack = foeStats.defense + foeStats.hp - 4;                  // riposte (Charge) = ses PV : mortelle
+        const auto& foeMoves = k.get<pe::PokemonMovePool>(foe).moves;
+        k.get<pe::MoveInfo>(foeMoves[0]).accuracy = 100;                // Charge, au contact
+        k.get<pe::MoveInfo>(foeMoves[1]).pp = 0;                        // pas de Jet-Pierres : pas de coup a distance
+        k.get<pe::MoveInfo>(k.get<pe::PokemonMovePool>(team[1]).moves[0]).accuracy = 100;
+        k.get<pe::PokemonMovePool>(team[1]).equipped = 0;
+        pe::PhaseHelper::startEnemyPhase(k);
+        playEnemyPhase(k);
+        CHECK(!k.valid(foe));                                           // la brute a frappe et est tombee sous la riposte
+        CHECK(g.hp < g.maxHp);                                          // elle a bien touche Gobou avant
+        CHECK(k.ctx().get<pe::StageState>().outcome == pe::Outcome::Victory); // plus d'ennemi : victoire
+        pe::unloadStage(k);
+    }
+
+    // --- Tous les allies KO pendant la phase ennemie : defaite -----------------------------------
+    {
+        entt::registry d;
+        pe::initData(d);
+        d.ctx().get<pe::CombatRng>().engine.seed(5);
+        auto team = pe::createNewGame(d, kTestRoster);
+        pe::loadStage(d, team, writeCombatVariant(tmp, "ai_defeat.json", {
+            {"ai", "stage01"},
+            {"bonuses", nlohmann::json::array()},
+            {"enemies", nlohmann::json::array({{{"pokemonId", 74}, {"level", 4}, {"x", 4}, {"y", 10}, {"archetype", "brute"}}})}}));
+        for (auto p : team) {
+            pe::AttackHelper::knockOut(d, p);                            // tout le monde KO...
+        }
+        d.remove<pe::Fainted>(team[1]);
+        teleport(d, team[1], 4, 12);                                    // ...sauf Gobou, a 1 PV
+        d.get<pe::PokemonStats>(team[1]).hp = 1;
+        for (int i = 0; i < 120; ++i) {
+            pe::AnimationHelper::update(d, 1.f / 60.f);
+        }
+        for (auto m : d.get<pe::PokemonMovePool>(ai::enemiesOnMap(d).front()).moves) {
+            if (m != entt::null) {
+                d.get<pe::MoveInfo>(m).accuracy = 100;
+            }
+        }
+        pe::PhaseHelper::startEnemyPhase(d);
+        playEnemyPhase(d);
+        CHECK(d.ctx().get<pe::StageState>().outcome == pe::Outcome::Defeat);
+        pe::unloadStage(d);
+    }
+}
+
 int main()
 {
     std::cout << std::unitbuf;
@@ -1377,6 +1677,7 @@ int main()
         testStages(tmp);
         testDialogues(tmp);
         testInputs();
+        testEnemyAi(tmp);
     } catch (const std::exception& e) {
         std::cerr << "Exception inattendue : " << e.what() << '\n';
         ++g_failures;
