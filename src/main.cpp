@@ -33,6 +33,13 @@ int main(int /*argc*/, char** argv)
         while (choice == pe::StageChoice::Retry) {
             choice = pe::runStage(registry, window, input, roster, "res/stage/01/map.json");
         }
+        if (choice == pe::StageChoice::Quit) {
+            return 0;
+        }
+        // Victoire : Ramboum se releve et la grotte s'effondre.
+        if (pe::runStage(registry, window, input, roster, "res/stage/01_outro/map.json") == pe::StageChoice::Quit) {
+            return 0;
+        }
     } catch (const std::exception& e) {
         std::cerr << "Erreur : " << e.what() << '\n';
         return 1;

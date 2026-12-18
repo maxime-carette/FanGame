@@ -980,3 +980,27 @@ while (window.isOpen()) {
 - Une classe par niveau (`EnemyAi`, `"ai"` dans map.json, `EnemyAiFactory`, `IdleAi` par défaut, `EnemyBrain` dans le ctx). `Stage01Ai` : quand plus aucun ennemi n'est éveillé, les dormants se réveillent.
 - `EnemyTurn` : `AiOrder` Focus → Move → Aim → Attack → End, pauses dans `AiRules.hpp`, plafond d'actions. Cadre orange sur l'ennemi qui joue, rouge sur sa cible.
 - La grotte : deux Racaillou `brute` éveillés, Ramboum et le 3e Racaillou `guard` endormis.
+
+---
+
+# Animation Sleep (fait)
+
+- `AnimId::Sleep` (boucle), lue dans `AnimData.xml` comme les autres ; présente chez les 9 espèces de `res/pokemon`.
+- Les planches Sleep n'ont qu'une ligne (pas de directions) : `AnimationClip::rows` (hauteur de la planche / hauteur d'une image) ; `currentFrameRect` lit la ligne 0 quand la planche n'a pas la ligne de la direction.
+- Script : `{"do": "anim", "name": "sleep"}`.
+- Animation absente : ignorée au chargement, remplacée par Idle quand on la joue (pas de verrou, puisque Idle boucle).
+- Tests : alignés sur les données du stage 1 (2 Racaillou, nombre de répliques et dernière expression lus dans le JSON).
+
+---
+
+# Étape 10 — Assommé, tremblement et décors (fait)
+
+- `AnimId::KnockedOut` = `EventSleep` de PMDCollab (sprites complets seulement). Script `"name": "knockedOut"`. Animation absente : Idle, comme avant, sans vérification.
+- `ShakeHelper` (ctx `ScreenShake`) : `start(seconds, strength)`, décalage pseudo-aléatoire reproductible qui décroît ; appliqué dans `CameraHelper::view`. Le fond, les pokémon et les décors de carte tremblent ; décors d'écran, interface et curseur restent fixes.
+- Décors (`PropComponents.hpp`, `PropHelper`) : `res/props/<nom>/prop.json` (image ou planche, `durations`, `loop`, `origin`, `scale`), `PropLibrary` en ctx. Deux calques :
+  - `Map` : en pixels de carte (cases dans les JSON), dessiné avec les pokémon et trié par profondeur (`Renderer::mapDrawOrder` / `drawMapObjects`) ;
+  - `Screen` : en pixels de la zone de carte, au-dessus de la carte et des pokémon, sous l'interface (`drawScreenProps`), seul calque concerné par `scale`.
+- `PropMotion` (`linear` / `fall`), images animées, `StageEntity`.
+- Script : `shake`, `prop`, `moveProp`, `removeProp` ; `"props"` dans map.json (combat et cinématique), visuels seulement.
+- `res/tools/PropMaker/make_rock.ps1` → `res/props/rock/` (4 images 32×32) ; `res/props/test_still/` (une image, pour les tests).
+- `res/stage/test_props` : cinématique de démonstration (Gobou assommé, Ouisticram endormi, trois rochers, un rocher de carte).

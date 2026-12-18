@@ -1,0 +1,8 @@
+{
+  "image": "rock.png",
+  "frameSize": [32, 32],
+  "durations": [0.08, 0.08, 0.08, 0.08],
+  "loop": true,
+  "origin": [16, 28],
+  "scale": 2
+}

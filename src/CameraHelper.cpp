@@ -2,6 +2,7 @@
 
 #include "pe/CursorHelper.hpp"
 #include "pe/Layout.hpp"
+#include "pe/ShakeHelper.hpp"
 #include "pe/components/CameraComponents.hpp"
 #include "pe/components/MapComponents.hpp"
 #include "pe/components/StageComponents.hpp"
@@ -112,6 +113,10 @@ sf::View view(entt::registry& registry, sf::Vector2u windowSize)
     }
     const sf::Vector2f size = viewSize(*camera, windowSize);
     sf::View result(clampedCenter(*camera, mapSize(registry), size), size);
+    // Tremblement : la vue bouge un peu (pixels d'ecran -> pixels de carte : divise par le zoom).
+    if (registry.ctx().contains<ScreenShake>()) {
+        result.move(ShakeHelper::offset(registry) / camera->zoom);
+    }
     // Viewport = la bande centrale de l'ecran, entre les deux panneaux.
     const float width = static_cast<float>(windowSize.x);
     result.setViewport(

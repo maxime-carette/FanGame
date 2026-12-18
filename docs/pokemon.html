@@ -207,9 +207,11 @@ autres stats = 2 × base × niveau / 100 + 5</pre>
         <figure><div class="sprite" style="--sheet:url(res/pokemon/0133/sprite/Walk-Anim.png);--w:40;--h:48;--n:7;--dur:.43s"></div>Walk · 7 · boucle</figure>
         <figure><div class="sprite" style="--sheet:url(res/pokemon/0133/sprite/Hop-Anim.png);--w:32;--h:80;--n:10;--dur:.4s"></div>Hop · 10 · une fois</figure>
         <figure><div class="sprite" style="--sheet:url(res/pokemon/0133/sprite/Faint-Anim.png);--w:40;--h:32;--n:4;--dur:.57s"></div>Faint · 4 · une fois</figure>
+        <figure><div class="sprite" style="--sheet:url(res/pokemon/0133/sprite/Sleep-Anim.png);--w:32;--h:24;--n:2;--dur:1.08s"></div>Sleep · 2 · boucle</figure>
+        <figure><div class="sprite" style="--sheet:url(res/pokemon/0133/sprite/EventSleep-Anim.png);--w:24;--h:16;--n:2;--dur:1.08s"></div>knockedOut · 2 · boucle</figure>
       </div>
 <pre><span class="k">struct</span> <span class="t">Animator</span> {
-    <span class="k">const</span> AnimationCatalog* catalog;   <span class="c">// Idle, Walk, Faint, Hop de l'espèce</span>
+    <span class="k">const</span> AnimationCatalog* catalog;   <span class="c">// Idle, Walk, Faint, Hop, Sleep, KnockedOut de l'espèce</span>
     AnimId current;                      <span class="c">// l'animation jouée</span>
     Direction facing;                    <span class="c">// = la ligne dans la planche (8 directions)</span>
     <span class="k">int</span> frame; <span class="k">float</span> elapsed;           <span class="c">// où on en est</span>
@@ -217,7 +219,11 @@ autres stats = 2 × base × niveau / 100 + 5</pre>
 };</pre>
       <p><code>AnimationHelper::update(dt)</code> fait avancer les images ; <code>Renderer::drawPokemon</code> dessine
         l'image courante (colonne = image, ligne = direction) sans rien décider. Durées et tailles viennent de
-        <code>AnimData.xml</code>. Hop se joue quand on sélectionne le pokémon ; Walk pendant ses déplacements (deux fois plus vite, <code>Animator::speed</code>).</p>
+        <code>AnimData.xml</code>. Hop se joue quand on sélectionne le pokémon ; Walk pendant ses déplacements (deux fois plus vite, <code>Animator::speed</code>) ; Sleep et KnockedOut (assommé, le <code>EventSleep</code> de PMDCollab, seulement chez les sprites complets), depuis un script.</p>
+      <ul>
+        <li><b>Une planche Sleep n'a qu'une ligne</b> : le pokémon dort vu de face, quelle que soit sa direction. Chaque animation garde son nombre de lignes (<code>AnimationClip::rows</code>, 8 ou 1) ; avec une seule ligne, on lit toujours la ligne 0.</li>
+        <li><b>Animation absente</b> (pas dans <code>AnimData.xml</code>, ou pas de PNG) : elle n'est pas dans le catalogue, et la jouer joue <b>Idle</b> à la place, sans erreur. Comme Idle boucle, un <code>AnimWait::Yes</code> ne bloque alors rien. Sans Idle non plus, le pokémon est dessiné comme un rectangle de couleur.</li>
+      </ul>
     </section>
 
     <!-- ---------------------------------------------------------------- -->

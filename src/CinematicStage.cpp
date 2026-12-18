@@ -5,13 +5,16 @@
 #include "pe/FadeHelper.hpp"
 #include "pe/MovementHelper.hpp"
 #include "pe/PokemonFactory.hpp"
+#include "pe/PropHelper.hpp"
 #include "pe/PortraitHelper.hpp"
 #include "pe/RangeHelper.hpp"
+#include "pe/ShakeHelper.hpp"
 #include "pe/StageCommon.hpp"
 #include "pe/components/CinematicComponents.hpp"
 #include "pe/components/MapComponents.hpp"
 #include "pe/components/MovementComponents.hpp"
 #include "pe/components/PokemonComponents.hpp"
+#include "pe/components/PropComponents.hpp"
 #include "pe/components/StageComponents.hpp"
 
 #include <algorithm>
@@ -24,6 +27,8 @@ namespace pe::CinematicStage {
 namespace {
 
 using ActorMap = std::unordered_map<std::string, entt::entity>;
+// Les decors connus du script (poses par map.json ou par un "prop" plus haut) et leur calque.
+using PropIndex = std::unordered_map<std::string, PropLayer>;
 
 Direction parseDirection(const std::string& name)
 {
@@ -52,7 +57,44 @@ AnimId parseAnim(const std::string& name)
     if (name == "faint") {
         return AnimId::Faint;
     }
-    throw std::runtime_error("animation inconnue '" + name + "' (idle, walk, hop, faint)");
+    if (name == "knockedOut") {
+        return AnimId::KnockedOut;
+    }
+    if (name == "sleep") {
+        return AnimId::Sleep;
+    }
+    throw std::runtime_error("animation inconnue '" + name + "' (idle, walk, hop, faint, sleep, knockedOut)");
+}
+
+PropLayer parseLayer(const std::string& name)
+{
+    if (name == "map") {
+        return PropLayer::Map;
+    }
+    if (name == "screen") {
+        return PropLayer::Screen;
+    }
+    throw std::runtime_error("calque de decor inconnu '" + name + "' (map, screen)");
+}
+
+PropEasing parseEasing(const std::string& name)
+{
+    if (name == "linear") {
+        return PropEasing::Linear;
+    }
+    if (name == "fall") {
+        return PropEasing::Fall;
+    }
+    throw std::runtime_error("mouvement inconnu '" + name + "' (linear, fall)");
+}
+
+// Un point [x, y] : en cases pour un decor de carte (centre de la case), en pixels pour un decor d'ecran.
+sf::Vector2f propPoint(entt::registry& registry, PropLayer layer, const nlohmann::json& point)
+{
+    if (layer == PropLayer::Map) {
+        return PropHelper::cellCenter(registry, {point.at(0).get<int>(), point.at(1).get<int>()});
+    }
+    return {point.at(0).get<float>(), point.at(1).get<float>()};
 }
 
 entt::entity actorOf(const ActorMap& actors, const nlohmann::json& j)
@@ -65,7 +107,7 @@ entt::entity actorOf(const ActorMap& actors, const nlohmann::json& j)
     return it->second;
 }
 
-ScriptCommand parseCommand(entt::registry& registry, const ActorMap& actors, const nlohmann::json& j)
+ScriptCommand parseCommand(entt::registry& registry, const ActorMap& actors, PropIndex& props, const nlohmann::json& j)
 {
     ScriptCommand command;
     command.wait = j.value("wait", true);
@@ -105,6 +147,42 @@ ScriptCommand parseCommand(entt::registry& registry, const ActorMap& actors, con
     } else if (op == "fadeIn" || op == "fadeOut") {
         command.op = op == "fadeIn" ? ScriptOp::FadeIn : ScriptOp::FadeOut;
         command.seconds = j.at("seconds").get<float>();
+    } else if (op == "shake") {
+        command.op = ScriptOp::Shake;
+        command.seconds = j.at("seconds").get<float>();
+        command.strength = j.value("strength", 6.f);
+    } else if (op == "prop") {
+        command.op = ScriptOp::Prop;
+        command.propId = j.at("id").get<std::string>();
+        if (props.contains(command.propId)) {
+            throw std::runtime_error("decor en double : '" + command.propId + "'");
+        }
+        command.propName = j.at("prop").get<std::string>();
+        PropHelper::definition(registry, command.propName); // le decor doit exister (res/props/<nom>/prop.json)
+        command.layer = parseLayer(j.value("layer", std::string("map")));
+        command.easing = parseEasing(j.value("easing", std::string("linear")));
+        if (j.contains("from")) {
+            command.moves = true;
+            command.from = propPoint(registry, command.layer, j.at("from"));
+            command.target = propPoint(registry, command.layer, j.at("to"));
+            command.seconds = j.at("seconds").get<float>();
+        } else {
+            command.from = propPoint(registry, command.layer, j.at("at"));
+            command.target = command.from;
+        }
+        props.emplace(command.propId, command.layer);
+    } else if (op == "moveProp" || op == "removeProp") {
+        command.op = op == "moveProp" ? ScriptOp::MoveProp : ScriptOp::RemoveProp;
+        command.propId = j.at("id").get<std::string>();
+        if (!props.contains(command.propId)) {
+            throw std::runtime_error(op + " : decor inconnu '" + command.propId + "' (cree par un \"prop\" plus haut ?)");
+        }
+        if (command.op == ScriptOp::MoveProp) {
+            command.layer = props.at(command.propId);
+            command.target = propPoint(registry, command.layer, j.at("to"));
+            command.seconds = j.at("seconds").get<float>();
+            command.easing = parseEasing(j.value("easing", std::string("linear")));
+        }
     } else if (op == "say") {
         command.op = ScriptOp::Say;
         command.wait = true; // une replique bloque toujours le script jusqu'a Entree / clic
@@ -126,7 +204,8 @@ ScriptCommand parseCommand(entt::registry& registry, const ActorMap& actors, con
         }
     } else {
         throw std::runtime_error("commande de script inconnue '" + op +
-                                 "' (wait, waitAll, walk, face, anim, expression, show, hide, fadeIn, fadeOut, say)");
+                                 "' (wait, waitAll, walk, face, anim, expression, show, hide, fadeIn, fadeOut, say, "
+                                 "shake, prop, moveProp, removeProp)");
     }
     return command;
 }
@@ -171,6 +250,24 @@ bool start(entt::registry& registry, const ScriptCommand& command)
     case ScriptOp::FadeOut:
         FadeHelper::start(registry, 0.f, 1.f, command.seconds);
         return FadeHelper::isFading(registry);
+    case ScriptOp::Shake:
+        ShakeHelper::start(registry, command.seconds, command.strength);
+        return ShakeHelper::isShaking(registry);
+    case ScriptOp::Prop: {
+        const auto prop = PropHelper::spawn(registry, command.propName, command.from, command.layer, command.propId);
+        if (command.moves) {
+            PropHelper::moveTo(registry, prop, command.target, command.seconds, command.easing);
+        }
+        return PropHelper::isMoving(registry, prop);
+    }
+    case ScriptOp::MoveProp: {
+        const auto prop = PropHelper::find(registry, command.propId);
+        PropHelper::moveTo(registry, prop, command.target, command.seconds, command.easing);
+        return PropHelper::isMoving(registry, prop);
+    }
+    case ScriptOp::RemoveProp:
+        PropHelper::remove(registry, PropHelper::find(registry, command.propId));
+        return false;
     case ScriptOp::Say:
         DialogueHelper::open(registry, command.actor, command.text,
                              command.hasExpression ? std::optional<Expression>(command.expression) : std::nullopt);
@@ -195,6 +292,11 @@ bool isDone(entt::registry& registry, const RunningCommand& running)
     case ScriptOp::FadeIn:
     case ScriptOp::FadeOut:
         return !FadeHelper::isFading(registry);
+    case ScriptOp::Shake:
+        return !ShakeHelper::isShaking(registry);
+    case ScriptOp::Prop:
+    case ScriptOp::MoveProp:
+        return !PropHelper::isMoving(registry, PropHelper::find(registry, command.propId));
     case ScriptOp::Say:
         return !DialogueHelper::isOpen(registry); // fermee par Entree / clic (DialogueHelper::confirm)
     default:
@@ -240,10 +342,18 @@ void load(entt::registry& registry, const std::vector<entt::entity>& roster, con
         actors.emplace(id, pokemon);
     }
 
+    // Les decors deja poses par map.json ("props") peuvent etre deplaces ou retires par le script.
+    PropIndex props;
+    for (auto [entity, name, prop] : registry.view<PropName, Prop>().each()) {
+        if (!name.id.empty()) {
+            props.emplace(name.id, prop.layer);
+        }
+    }
+
     // Script : la file, dans l'ordre du JSON.
     CinematicScript script;
     for (const auto& j : json.at("script")) {
-        script.pending.push_back(parseCommand(registry, actors, j));
+        script.pending.push_back(parseCommand(registry, actors, props, j));
     }
     registry.ctx().insert_or_assign(std::move(script));
 }

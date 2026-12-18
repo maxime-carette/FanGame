@@ -98,11 +98,15 @@
     <tr><td>waitAll</td><td>—</td><td>attend que toutes les commandes en cours soient finies</td><td>(voir plus bas)</td></tr>
     <tr><td>walk</td><td>actor, to [x, y]</td><td>pose <code>Walking</code> sur le plus court chemin (<code>RangeHelper::pathBetween</code> : murs et eau évités, les autres pokémon ignorés)</td><td>plus de <code>Walking</code></td></tr>
     <tr><td>face</td><td>actor, direction</td><td>tourne l'acteur (<code>down</code>, <code>up</code>, <code>left</code>, <code>right</code>, <code>downLeft</code>…)</td><td>tout de suite</td></tr>
-    <tr><td>anim</td><td>actor, name</td><td>joue <code>idle</code>, <code>walk</code>, <code>hop</code> ou <code>faint</code></td><td>l'animation est terminée (tout de suite pour une animation qui boucle)</td></tr>
+    <tr><td>anim</td><td>actor, name</td><td>joue <code>idle</code>, <code>walk</code>, <code>hop</code>, <code>faint</code>, <code>sleep</code> ou <code>knockedOut</code> (assommé : le <code>EventSleep</code> de PMDCollab, seulement chez les sprites complets). Une animation que l'espèce n'a pas joue Idle : à toi de choisir <code>knockedOut</code> ou <code>sleep</code>.</td><td>l'animation est terminée (tout de suite pour une animation qui boucle)</td></tr>
     <tr><td>expression</td><td>actor, name</td><td>change le portrait (<code>determined</code>, <code>happy</code>, <code>angry</code>…)</td><td>tout de suite</td></tr>
     <tr><td>show / hide</td><td>actor</td><td>retire / pose <code>Hidden</code></td><td>tout de suite</td></tr>
     <tr><td>fadeIn / fadeOut</td><td>seconds</td><td>fondu depuis / vers le noir (<code>ScreenFade</code>)</td><td>le fondu est fini</td></tr>
     <tr><td>say</td><td>text, actor?, expression?</td><td>ouvre une réplique (<code>DialogueHelper::open</code>) ; sans <code>actor</code> : narrateur</td><td>le joueur a fermé la réplique (<code>Accept</code>) — <b>toujours bloquante</b></td></tr>
+    <tr><td>shake</td><td>seconds, strength</td><td>fait trembler la carte (<code>ShakeHelper</code>) : amplitude en pixels d'écran, qui diminue jusqu'à 0</td><td>le tremblement est fini</td></tr>
+    <tr><td>prop</td><td>id, prop, layer?, at <b>ou</b> from + to + seconds, easing?</td><td>fait apparaître un décor, et le déplace s'il y a <code>from</code> / <code>to</code> (voir « Les décors »)</td><td>le déplacement est fini (tout de suite sans déplacement)</td></tr>
+    <tr><td>moveProp</td><td>id, to, seconds, easing?</td><td>déplace un décor déjà là</td><td>le déplacement est fini</td></tr>
+    <tr><td>removeProp</td><td>id</td><td>retire le décor</td><td>tout de suite</td></tr>
   </table>
 
   <!-- ===================================================================== -->
@@ -199,6 +203,51 @@
       détruits, nos pokémon hors carte, en Idle, face au bas. Le fondu est remis à zéro au chargement du stage suivant.</li>
     <li>Comme pour tout stage, un instantané du roster est pris au chargement.</li>
   </ul>
+  <!-- ===================================================================== -->
+  <h3 id="decors">Les décors et le tremblement</h3>
+  <div class="grid-2">
+    <div>
+      <p>Un <b>décor</b> (prop) est une entité dessinée par-dessus le fond, qui peut s'animer et se déplacer : un rocher qui
+        tombe, un jour un portail. Il est décrit par <code>res/props/&lt;nom&gt;/prop.json</code> (son image, ses images
+        d'animation, son point d'ancrage et sa taille). Il est purement visuel : il ne bloque aucune case, et il disparaît
+        avec le stage.</p>
+      <p>Il y a <b>deux sortes</b> de décors, selon <code>"layer"</code> :</p>
+      <ul>
+        <li><code>"map"</code> (par défaut) : <b>sur la carte</b>, placé en <b>cases</b> (le centre de <code>[x, y]</code>,
+          éventuellement hors de la carte). Il est dessiné <b>avec les pokémon</b>, trié par profondeur : un pokémon plus
+          bas passe devant, un pokémon plus haut derrière. Il suit la caméra, le zoom et le tremblement.</li>
+        <li><code>"screen"</code> : <b>sur l'écran</b>, par-dessus la carte et les pokémon mais <b>sous l'interface</b>,
+          placé en <b>pixels de la zone de carte</b> (<code>[0, 0]</code> = son coin haut-gauche, 680×720). Il ne suit ni
+          la caméra ni le zoom, et ne tremble pas.</li>
+      </ul>
+      <p><code>"easing": "fall"</code> fait partir le décor doucement puis accélérer, comme un rocher qui tombe ;
+        <code>"linear"</code> (par défaut) va à vitesse constante.</p>
+    </div>
+    <figure>
+      <img src="apercu_decors.png" alt="Rochers qui tombent pendant le tremblement">
+      <figcaption>La cinématique <code>test_props</code> : la carte tremble, un rocher d'écran tombe (en haut à droite),
+        un autre a atterri ; le rocher de carte « eboulis » est derrière Ouisticram, qui est plus bas que lui.</figcaption>
+    </figure>
+  </div>
+<pre>{ <span class="s">"do"</span>: <span class="s">"shake"</span>, <span class="s">"seconds"</span>: 2.0, <span class="s">"strength"</span>: 6, <span class="s">"wait"</span>: false },
+{ <span class="s">"do"</span>: <span class="s">"prop"</span>, <span class="s">"id"</span>: <span class="s">"r1"</span>, <span class="s">"prop"</span>: <span class="s">"rock"</span>, <span class="s">"layer"</span>: <span class="s">"screen"</span>,
+  <span class="s">"from"</span>: [200, -80], <span class="s">"to"</span>: [200, 380], <span class="s">"seconds"</span>: 0.6, <span class="s">"easing"</span>: <span class="s">"fall"</span>, <span class="s">"wait"</span>: false },
+{ <span class="s">"do"</span>: <span class="s">"wait"</span>, <span class="s">"seconds"</span>: 0.3 },
+{ <span class="s">"do"</span>: <span class="s">"prop"</span>, <span class="s">"id"</span>: <span class="s">"r2"</span>, <span class="s">"prop"</span>: <span class="s">"rock"</span>, <span class="s">"layer"</span>: <span class="s">"screen"</span>,
+  <span class="s">"from"</span>: [430, -80], <span class="s">"to"</span>: [430, 470], <span class="s">"seconds"</span>: 0.7, <span class="s">"easing"</span>: <span class="s">"fall"</span> },
+{ <span class="s">"do"</span>: <span class="s">"anim"</span>, <span class="s">"actor"</span>: <span class="s">"gobou"</span>, <span class="s">"name"</span>: <span class="s">"knockedOut"</span> }</pre>
+  <ul>
+    <li>Des décors de carte peuvent aussi être posés dès le chargement, dans le <code>map.json</code> d'un combat comme
+      d'une cinématique : <code>"props": [ { "id": "portail", "prop": "portal", "x": 5, "y": 3 } ]</code>. Le script
+      peut ensuite les déplacer ou les retirer par leur <code>id</code>.</li>
+    <li>Vérifié au chargement : le décor existe, <code>moveProp</code> / <code>removeProp</code> visent un
+      <code>id</code> créé plus haut (ou dans <code>"props"</code>), et deux décors n'ont pas le même <code>id</code>.</li>
+    <li>Le <b>tremblement</b> décale la vue de la caméra : le fond, les pokémon et les décors de carte tremblent ; les
+      décors d'écran, les panneaux, la boîte de dialogue et le curseur restent fixes.</li>
+    <li>L'image du rocher est générée par <code>res/tools/PropMaker/make_rock.ps1</code> ; tu peux la remplacer par la
+      tienne sans toucher au code, le jeu ne lit que <code>prop.json</code>.</li>
+  </ul>
+
 
   <h2>Et ensuite</h2>
   <ul>

@@ -2,6 +2,7 @@
 
 #include "pe/components/AnimationComponents.hpp"
 #include "pe/components/PortraitComponents.hpp"
+#include "pe/components/PropComponents.hpp"
 
 #include <SFML/System/Vector2.hpp>
 #include <entt/entity/entity.hpp>
@@ -21,7 +22,7 @@ struct ScriptActor {
 struct Hidden {};
 
 // Une commande du script, lue dans map.json.
-enum class ScriptOp { Wait, WaitAll, Walk, Face, Anim, Expression, Show, Hide, FadeIn, FadeOut, Say };
+enum class ScriptOp { Wait, WaitAll, Walk, Face, Anim, Expression, Show, Hide, FadeIn, FadeOut, Say, Shake, Prop, MoveProp, RemoveProp };
 
 struct ScriptCommand {
     ScriptOp op = ScriptOp::Wait;
@@ -33,6 +34,14 @@ struct ScriptCommand {
     Direction direction = Direction::Down;  // face
     std::string text;                       // say : la replique (UTF-8)
     bool hasExpression = false;             // say : changer l'expression du speaker ?
+    float strength = 0.f;                   // shake : amplitude (pixels d'ecran)
+    std::string propName;                   // prop : le decor (res/props/<propName>)
+    std::string propId;                     // prop, moveProp, removeProp : son nom dans le script
+    PropLayer layer = PropLayer::Map;       // prop : carte (en cases) ou ecran (en pixels de la zone de carte)
+    sf::Vector2f from;                      // prop : position d'apparition (pixels du calque)
+    sf::Vector2f target;                    // prop, moveProp : position d'arrivee (pixels du calque)
+    bool moves = false;                     // prop : apparait puis se deplace de from a target
+    PropEasing easing = PropEasing::Linear; // prop, moveProp
     bool wait = true;                       // le script attend la fin de cette commande
 };
 

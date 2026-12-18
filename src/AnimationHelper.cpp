@@ -5,8 +5,10 @@
 #include "pe/components/PokemonComponents.hpp"
 #include "pe/components/StageComponents.hpp"
 
+#include <SFML/Graphics/Texture.hpp>
 #include <pugixml.hpp>
 
+#include <algorithm>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -27,6 +29,8 @@ constexpr AnimSpec kSpecs[] = {
     {AnimId::Walk, "Walk", true},
     {AnimId::Faint, "Faint", false},
     {AnimId::Hop, "Hop", false},
+    {AnimId::Sleep, "Sleep", true},
+    {AnimId::KnockedOut, "EventSleep", true}, // assomme : allonge, yeux fermes (sprites "complets" seulement)
 };
 
 std::filesystem::path spriteDir(int id)
@@ -82,6 +86,10 @@ std::unique_ptr<AnimationCatalog> loadCatalog(entt::registry& registry, int poke
         }
         clip.loop = spec.loop;
         clip.sheet = Resources::loadTexture(registry, dir / (resolved + "-Anim.png"));
+        if (clip.sheet && clip.frameSize.y > 0) {
+            // Une ligne par direction, sauf certaines planches (Sleep) qui n'en ont qu'une.
+            clip.rows = std::max(1, static_cast<int>(clip.sheet->getSize().y) / clip.frameSize.y);
+        }
         if (clip.sheet && clip.frameSize.x > 0 && clip.frameSize.y > 0 && !clip.durations.empty()) {
             catalog->clips[static_cast<std::size_t>(spec.id)] = std::move(clip);
         }
@@ -152,9 +160,10 @@ sf::IntRect currentFrameRect(entt::registry& registry, entt::entity pokemon)
         return {};
     }
     const auto& animator = registry.get<Animator>(pokemon);
-    // Colonne = image, ligne = direction.
-    return sf::IntRect({animator.frame * clip->frameSize.x, static_cast<int>(animator.facing) * clip->frameSize.y},
-                       clip->frameSize);
+    // Colonne = image, ligne = direction. Une planche d'une seule ligne (Sleep) sert pour toutes les directions.
+    const int direction = static_cast<int>(animator.facing);
+    const int row = direction < clip->rows ? direction : 0;
+    return sf::IntRect({animator.frame * clip->frameSize.x, row * clip->frameSize.y}, clip->frameSize);
 }
 
 void update(entt::registry& registry, float dt)

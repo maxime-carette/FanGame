@@ -15,7 +15,7 @@ namespace sf { class Texture; }
 namespace pe {
 
 // Animations chargees (une seule struct de donnees pour toutes : AnimationClip).
-enum class AnimId { Idle, Walk, Faint, Hop, Count };
+enum class AnimId { Idle, Walk, Faint, Hop, Sleep, KnockedOut, Count };
 inline constexpr std::size_t kAnimCount = static_cast<std::size_t>(AnimId::Count);
 
 // = ligne dans les planches Donjon Mystere.
@@ -26,7 +26,8 @@ struct AnimationClip {
     const sf::Texture* sheet = nullptr;
     sf::Vector2i frameSize;
     std::vector<float> durations; // secondes par image
-    bool loop = true;             // Idle, Walk : oui ; Faint, Hop : non
+    bool loop = true;             // Idle, Walk, Sleep : oui ; Faint, Hop : non
+    int rows = 8;                 // lignes de la planche : 8 directions, ou 1 (Sleep : une seule pose, vue de face)
 };
 
 // Les animations d'une espece (vide = absente de ses fichiers).

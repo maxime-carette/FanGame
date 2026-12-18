@@ -1,0 +1,27 @@
+{
+  "type": "cinematic",
+  "tileSize": 24,
+  "background": "../01/background.png",
+  "terrain": "../01/background.pmdmap",
+  "props": [
+    { "id": "eboulis", "prop": "rock", "x": 5, "y": 8 }
+  ],
+  "actors": [
+    { "id": "gobou",  "roster": 258, "x": 4, "y": 9, "facing": "up" },
+    { "id": "ouisti", "roster": 390, "x": 5, "y": 9, "facing": "up" }
+  ],
+  "script": [
+    { "do": "fadeIn", "seconds": 0.5 },
+    { "do": "shake", "seconds": 2.0, "strength": 6, "wait": false },
+    { "do": "prop", "id": "r1", "prop": "rock", "layer": "screen", "from": [200, -80], "to": [200, 380], "seconds": 0.6, "easing": "fall", "wait": false },
+    { "do": "wait", "seconds": 0.3 },
+    { "do": "prop", "id": "r2", "prop": "rock", "layer": "screen", "from": [430, -80], "to": [430, 470], "seconds": 0.7, "easing": "fall" },
+    { "do": "prop", "id": "r3", "prop": "rock", "layer": "screen", "from": [320, -80], "to": [320, 300], "seconds": 0.5, "easing": "fall" },
+    { "do": "waitAll" },
+    { "do": "anim", "actor": "gobou", "name": "knockedOut" },
+    { "do": "anim", "actor": "ouisti", "name": "sleep" },
+    { "do": "removeProp", "id": "r3" },
+    { "do": "wait", "seconds": 1.0 },
+    { "do": "fadeOut", "seconds": 1.0 }
+  ]
+}

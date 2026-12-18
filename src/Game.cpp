@@ -15,8 +15,10 @@
 #include "pe/MovementHelper.hpp"
 #include "pe/PokemonFactory.hpp"
 #include "pe/PortraitHelper.hpp"
+#include "pe/PropHelper.hpp"
 #include "pe/Renderer.hpp"
 #include "pe/Resources.hpp"
+#include "pe/ShakeHelper.hpp"
 #include "pe/StageCommon.hpp"
 #include "pe/components/AnimationComponents.hpp"
 #include "pe/components/CinematicComponents.hpp"
@@ -25,6 +27,7 @@
 #include "pe/components/MoveComponents.hpp"
 #include "pe/components/MovementComponents.hpp"
 #include "pe/components/PokemonComponents.hpp"
+#include "pe/components/PropComponents.hpp"
 #include "pe/components/StageComponents.hpp"
 
 #include <SFML/System/Clock.hpp>
@@ -78,6 +81,20 @@ void loadMap(entt::registry& registry, const nlohmann::json& json, const std::fi
     MapLoader::createMap(registry, terrain, tileSize, backgroundPath);
 }
 
+// Decors de carte poses par map.json ("props"), communs aux deux types de stage : visuels seulement.
+void loadMapProps(entt::registry& registry, const nlohmann::json& json)
+{
+    for (const auto& p : json.value("props", nlohmann::json::array())) {
+        const auto id = p.value("id", std::string());
+        if (!id.empty() && PropHelper::find(registry, id) != entt::null) {
+            throw std::runtime_error("decor '" + id + "' : id en double dans \"props\"");
+        }
+        const sf::Vector2i cell{p.at("x").get<int>(), p.at("y").get<int>()};
+        PropHelper::spawn(registry, p.at("prop").get<std::string>(), PropHelper::cellCenter(registry, cell),
+                          PropLayer::Map, id);
+    }
+}
+
 // --- Les trois etapes de la boucle : commun puis partie du type de stage -------------
 
 StageType currentType(entt::registry& registry)
@@ -98,6 +115,8 @@ void update(entt::registry& registry, sf::RenderWindow& window, float dt)
     MovementHelper::update(registry, dt);  // marches (Walking) ; a l'arrivee : WalkFinished
     AnimationHelper::update(registry, dt); // images des Animator, fin des chutes
     FadeHelper::update(registry, dt);      // fondu de l'ecran
+    ShakeHelper::update(registry, dt);     // tremblement de la carte
+    PropHelper::update(registry, dt);      // images et deplacements des decors
     DialogueHelper::update(registry, dt);  // texte qui defile
 
     switch (currentType(registry)) {
@@ -123,7 +142,8 @@ void drawWorld(entt::registry& registry, sf::RenderTarget& target)
     if (registry.ctx().get<StageState>().debugOverlay) {
         Renderer::drawDebugOverlay(registry, target);
     }
-    Renderer::drawPokemons(registry, target);
+    Renderer::drawMapObjects(registry, target); // pokemon et decors de carte, tries par profondeur
+    PropHelper::drawScreenProps(registry, target); // decors d'ecran : sur la carte, sous l'interface
     if (combat) {
         CombatStage::renderOverPokemons(registry, target); // panneaux ; en cinematique, rien
     }
@@ -202,6 +222,8 @@ void initData(entt::registry& registry)
     ctx.emplace<CombatRng>();
     ctx.emplace<AnimationLibrary>();
     ctx.emplace<ScreenFade>();
+    ctx.emplace<ScreenShake>();
+    ctx.emplace<PropLibrary>();
     ctx.emplace<CombatConditions>();
     ctx.emplace<CinematicScript>();
     ctx.emplace<RosterSnapshot>();
@@ -246,6 +268,7 @@ void loadStage(entt::registry& registry, const std::vector<entt::entity>& roster
         state.outcome = Outcome::None;
         takeRosterSnapshot(registry);
         loadMap(registry, json, dir);
+        loadMapProps(registry, json);
         switch (state.type) {
         case StageType::Combat:
             CombatStage::load(registry, roster, json);
@@ -265,6 +288,7 @@ void loadStage(entt::registry& registry, const std::vector<entt::entity>& roster
     CameraHelper::createCamera(registry);
     CursorHelper::clearHover(registry);
     FadeHelper::reset(registry);
+    ShakeHelper::reset(registry);
     state.quit = false;
     state.running = true;
 }
@@ -311,7 +335,8 @@ void unloadStage(entt::registry& registry)
         animator.facing = Direction::Down;
         animator.speed = 1.f;
     }
-    registry.clear<Walking, WalkFinished, Fainting, BlocksInput>();
+    registry.clear<Walking, WalkFinished, Fainting, BlocksInput, PropMotion>();
+    ShakeHelper::reset(registry);
     CursorHelper::clearHover(registry);
     registry.ctx().get<StageState>().running = false;
 }

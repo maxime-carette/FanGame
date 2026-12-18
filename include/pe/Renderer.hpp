@@ -5,6 +5,8 @@
 
 #include <entt/entity/registry.hpp>
 
+#include <vector>
+
 namespace pe::Renderer {
 
 void drawBackground(entt::registry& registry, sf::RenderTarget& target);   // fond (ou repli colore)
@@ -14,8 +16,10 @@ void drawPathPreview(entt::registry& registry, sf::RenderTarget& target);  // fl
 void drawTileFrames(entt::registry& registry, sf::RenderTarget& target);   // cadres : case survolee, selection, cible
 // Un pokemon : position, image de son Animator, ombre de camp, grise s il a joue.
 void drawPokemon(entt::registry& registry, entt::entity pokemon, sf::RenderTarget& target);
-// Tous les pokemon, tries du haut vers le bas (appelle drawPokemon).
-void drawPokemons(entt::registry& registry, sf::RenderTarget& target);
+// Les pokemon et les decors de carte (PropLayer::Map), ensemble, tries du haut vers le bas :
+// un pokemon plus bas qu'un decor passe devant lui. mapDrawOrder donne cet ordre (teste sans dessiner).
+std::vector<entt::entity> mapDrawOrder(entt::registry& registry);
+void drawMapObjects(entt::registry& registry, sf::RenderTarget& target);
 // Calque d'interface (panneau a droite), en coordonnees ecran. Defini dans Interface.cpp.
 void renderInterface(entt::registry& registry, sf::RenderTarget& target);
 

@@ -62,6 +62,8 @@ add_library(pe_core STATIC
     src/ai/EnemyAiFactory.cpp
     src/ai/Stage01Ai.cpp
     src/FadeHelper.cpp
+    src/PropHelper.cpp
+    src/ShakeHelper.cpp
     src/Game.cpp
     src/InputLock.cpp
     src/MapLoader.cpp

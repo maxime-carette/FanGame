@@ -118,6 +118,8 @@ pe::initLibraries(registry, window);
     <tr><td>CombatRng</td><td>Le tirage au sort des attaques (précision)</td><td>toute la partie</td></tr>
     <tr><td>StageState</td><td>Type de stage, phase (joueur / ennemi), tour, victoire / défaite, mode debug</td><td>remis à zéro à chaque stage</td></tr>
     <tr><td>ScreenFade</td><td>Le fondu de l'écran vers / depuis le noir</td><td>remis à zéro à chaque stage</td></tr>
+    <tr><td>ScreenShake</td><td>Le tremblement de la carte (<code>ShakeHelper</code>)</td><td>remis à zéro à chaque stage</td></tr>
+    <tr><td>PropLibrary</td><td>Les décors déjà lus (<code>res/props/</code>), partagés</td><td>toute la partie</td></tr>
     <tr><td>RosterSnapshot</td><td>La copie du roster pour « Recommencer »</td><td>reprise à chaque stage</td></tr>
     <tr><td>CombatConditions</td><td>Conditions de victoire / défaite du combat en cours</td><td>lues à chaque combat</td></tr>
     <tr><td>EnemyBrain</td><td>L'IA du niveau en cours (<code>"ai"</code> de <code>map.json</code>), voir <a href="tour-de-jeu.html#ia">la phase ennemie</a></td><td>créée à chaque combat, détruite à la fin</td></tr>
@@ -233,7 +235,7 @@ terrain
     <li><b>Instantané</b> du roster (pour « Recommencer »).</li>
     <li><b>Terrain</b> : lit le <code>.pmdmap</code> (murs <code>#</code> et eau <code>~</code> = infranchissables).</li>
     <li><b>Fond</b> : charge <code>background.png</code> et vérifie qu'il fait bien largeur×24 par hauteur×24 px.</li>
-    <li><b>Carte</b> : crée l'entité carte et <b>une entité par case</b> (150 pour le stage de test).</li>
+    <li><b>Carte</b> : crée l'entité carte et <b>une entité par case</b> (150 pour le stage de test), puis les <b>décors de carte</b> de <code>"props"</code> (voir <a href="cinematique.html#decors">les décors</a>).</li>
   </ol>
   <p><b>Combat</b> (<code>CombatStage::load</code>) :</p>
   <ol start="6">
@@ -293,13 +295,13 @@ terrain
     </div>
     <div class="card">
       <h3>update(dt)</h3>
-      Commun : marches (<code>Walking</code>), animations, fondu, texte qui défile (<code>DialogueHelper::update</code>).<br>
+      Commun : marches (<code>Walking</code>), animations, fondu, tremblement, décors (<code>PropHelper::update</code>), texte qui défile (<code>DialogueHelper::update</code>).<br>
       Combat : caméra, arrivées de marche, phases, survol du curseur, flèche, conditions de fin.<br>
       Cinématique : la file du script.
     </div>
     <div class="card">
       <h3>render</h3>
-      Commun : fond, pokémon, boîte de dialogue (<code>drawDialogue</code>), fondu, et le curseur par-dessus tout (<code>drawCursor</code>).<br>
+      Commun : fond, puis pokémon et décors de carte triés ensemble (<code>drawMapObjects</code>), décors d'écran, boîte de dialogue (<code>drawDialogue</code>), fondu, et le curseur par-dessus tout (<code>drawCursor</code>).<br>
       Combat : bonus, cases bleues / rouges, flèche, cadres de case (sous les pokémon) ; panneaux (par-dessus).
     </div>
   </div>

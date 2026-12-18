@@ -3,6 +3,7 @@
 #include "pe/AnimationHelper.hpp"
 #include "pe/CursorHelper.hpp"
 #include "pe/MovementHelper.hpp"
+#include "pe/PropHelper.hpp"
 #include "pe/Resources.hpp"
 #include "pe/components/ActionComponents.hpp"
 #include "pe/components/AiComponents.hpp"
@@ -10,6 +11,7 @@
 #include "pe/components/MapComponents.hpp"
 #include "pe/components/MovementComponents.hpp"
 #include "pe/components/PokemonComponents.hpp"
+#include "pe/components/PropComponents.hpp"
 #include "pe/components/StageComponents.hpp"
 
 #include <SFML/Graphics/CircleShape.hpp>
@@ -239,7 +241,7 @@ void drawPokemon(entt::registry& registry, entt::entity pokemon, sf::RenderTarge
     }
 }
 
-void drawPokemons(entt::registry& registry, sf::RenderTarget& target)
+std::vector<entt::entity> mapDrawOrder(entt::registry& registry)
 {
     struct Item { entt::entity entity; sf::Vector2f pos; };
     std::vector<Item> items;
@@ -252,12 +254,32 @@ void drawPokemons(entt::registry& registry, sf::RenderTarget& target)
         const auto* walking = registry.try_get<Walking>(entity);
         items.push_back({entity, walking ? walking->position : MovementHelper::groundPoint(registry, tile)});
     }
+    // Les decors de carte, a leur position (le bas de l'image, d'apres leur origine).
+    for (auto [entity, prop] : registry.view<Prop>().each()) {
+        if (prop.layer == PropLayer::Map) {
+            items.push_back({entity, prop.position});
+        }
+    }
     // Du haut vers le bas : ceux du dessous passent devant.
-    std::sort(items.begin(), items.end(), [](const Item& a, const Item& b) {
+    std::stable_sort(items.begin(), items.end(), [](const Item& a, const Item& b) {
         return a.pos.y != b.pos.y ? a.pos.y < b.pos.y : a.pos.x < b.pos.x;
     });
+    std::vector<entt::entity> order;
+    order.reserve(items.size());
     for (const auto& item : items) {
-        drawPokemon(registry, item.entity, target);
+        order.push_back(item.entity);
+    }
+    return order;
+}
+
+void drawMapObjects(entt::registry& registry, sf::RenderTarget& target)
+{
+    for (const entt::entity entity : mapDrawOrder(registry)) {
+        if (const auto* prop = registry.try_get<Prop>(entity)) {
+            PropHelper::drawProp(*prop, target);
+        } else {
+            drawPokemon(registry, entity, target);
+        }
     }
 }
 

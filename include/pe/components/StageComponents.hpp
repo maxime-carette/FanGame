@@ -36,6 +36,13 @@ struct StageState {
     Outcome outcome = Outcome::None;
 };
 
+// Tremblement de la carte (commun aux deux types de stage) : voir ShakeHelper.
+struct ScreenShake {
+    float strength = 0.f; // amplitude au debut, en pixels d'ecran
+    float duration = 0.f;
+    float elapsed = 0.f;
+};
+
 // Fondu de l'ecran vers / depuis le noir (commun aux deux types de stage).
 struct ScreenFade {
     float alpha = 0.f;            // 0 = transparent, 1 = noir

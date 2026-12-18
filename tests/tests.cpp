@@ -12,12 +12,16 @@
 #include "pe/Interface.hpp"
 #include "pe/Game.hpp"
 #include "pe/MapLoader.hpp"
+#include "pe/CameraHelper.hpp"
 #include "pe/CursorHelper.hpp"
 #include "pe/InputManager.hpp"
 #include "pe/MovementHelper.hpp"
 #include "pe/PhaseHelper.hpp"
 #include "pe/PokemonFactory.hpp"
 #include "pe/PortraitHelper.hpp"
+#include "pe/PropHelper.hpp"
+#include "pe/Renderer.hpp"
+#include "pe/ShakeHelper.hpp"
 #include "pe/RangeHelper.hpp"
 #include "pe/StageCommon.hpp"
 #include "pe/ai/AiArchetypes.hpp"
@@ -34,8 +38,10 @@
 #include "pe/components/MapComponents.hpp"
 #include "pe/components/MoveComponents.hpp"
 #include "pe/components/PokemonComponents.hpp"
+#include "pe/components/PropComponents.hpp"
 #include "pe/components/StageComponents.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -686,7 +692,7 @@ static void testAnimations()
 
     // Catalogues : lus dans AnimData.xml, un par espece
     const auto* evoliCat = r.get<pe::Animator>(evoli).catalog;
-    for (auto id : {AnimId::Idle, AnimId::Walk, AnimId::Faint, AnimId::Hop}) {
+    for (auto id : {AnimId::Idle, AnimId::Walk, AnimId::Faint, AnimId::Hop, AnimId::Sleep}) {
         CHECK(evoliCat->clips[static_cast<size_t>(id)].has_value());
     }
     const auto& walk = *evoliCat->clips[static_cast<size_t>(AnimId::Walk)];
@@ -705,6 +711,20 @@ static void testAnimations()
     CHECK(anim::currentFrameRect(r, gobou) == sf::IntRect({24, 0}, {24, 40})); // colonne 1, ligne Bas
     anim::update(r, 0.30f);   // 0.95 s > 55/60 : Idle boucle
     CHECK(gobouAnim.current == AnimId::Idle && gobouAnim.frame == 0);
+
+    // Sleep : une planche d'une seule ligne (pas de directions), qui boucle
+    const auto& sleep = *evoliCat->clips[static_cast<size_t>(AnimId::Sleep)];
+    CHECK(sleep.rows == 1 && sleep.loop && sleep.frameSize == sf::Vector2i(32, 24));
+    CHECK(walk.rows == 8);
+    auto& evoliAnim = r.get<pe::Animator>(evoli);
+    anim::play(r, evoli, AnimId::Sleep, pe::AnimWait::Yes);
+    CHECK(evoliAnim.current == AnimId::Sleep && !pe::InputLock::isLocked(r)); // boucle : ne bloque jamais
+    evoliAnim.facing = pe::Direction::Left;
+    CHECK(anim::currentFrameRect(r, evoli).position.y == 0);                // toujours la ligne 0
+    anim::update(r, 0.6f);                                                   // 30/60 s : image suivante
+    CHECK(evoliAnim.frame == 1 && anim::currentFrameRect(r, evoli) == sf::IntRect({32, 0}, {32, 24}));
+    evoliAnim.facing = pe::Direction::Down;
+    anim::play(r, evoli, AnimId::Idle);
 
     // Animation absente -> Idle
     anim::play(r, r4, AnimId::Faint);
@@ -904,6 +924,8 @@ static void cinematicFrame(entt::registry& r, float dt)
     pe::MovementHelper::update(r, dt);
     pe::AnimationHelper::update(r, dt);
     pe::FadeHelper::update(r, dt);
+    pe::ShakeHelper::update(r, dt);
+    pe::PropHelper::update(r, dt);
     pe::DialogueHelper::update(r, dt);
     pe::CinematicStage::update(r, dt);
 }
@@ -1021,14 +1043,14 @@ static void testStages(const fs::path& tmp)
             const int y = r.get<pe::TileInfo>(info.tile).pos.y;
             if (r.all_of<pe::Playable>(e)) {
                 ++allies;
-                CHECK(y >= 13);                                         // en bas
+                CHECK(y >= 10);                                         // en bas
             } else {
                 ramboum += info.id == 294 ? 1 : 0;
                 racaillou += info.id == 74 ? 1 : 0;
                 CHECK(y <= 3);                                          // en haut
             }
         }
-        CHECK(allies == 3 && ramboum == 1 && racaillou == 3);
+        CHECK(allies == 3 && ramboum == 1 && racaillou == 2);
         pe::unloadStage(r);
     }
 
@@ -1051,16 +1073,68 @@ static void testStages(const fs::path& tmp)
             }
         }
         CHECK(!state.running);
-        CHECK(said == 15);
+        // Autant de repliques que de "say" dans le script, et Ouisticram garde la derniere expression qu'on lui a donnee.
+        const auto script = pe::StageCommon::readJson("res/stage/01_intro/map.json").at("script");
+        int says = 0;
+        std::string lastOuistiExpression = "normal";
+        for (const auto& command : script) {
+            says += command.at("do") == "say" ? 1 : 0;
+            const bool ouistiCommand = command.value("actor", std::string()) == "ouisti";
+            if (ouistiCommand && command.at("do") == "say" && command.contains("expression")) {
+                lastOuistiExpression = command.at("expression").get<std::string>();
+            }
+            if (ouistiCommand && command.at("do") == "expression") {
+                lastOuistiExpression = command.at("name").get<std::string>();
+            }
+        }
+        CHECK(said == says);
         CHECK(r.get<pe::PokemonInfo>(ouisti).tile == tileAt(r, 5, 7));
         CHECK(r.get<pe::PokemonInfo>(gobou).tile == tileAt(r, 4, 7));
         CHECK(r.get<pe::PokemonInfo>(brindi).tile == tileAt(r, 5, 8));
         CHECK(r.view<pe::Hidden>().empty());                          // Ramboum est apparu
-        CHECK(r.get<pe::PokemonPortrait>(ouisti).current == Expression::Determined); // derniere expression du script
+        CHECK(r.get<pe::PokemonPortrait>(ouisti).current == *pe::PortraitHelper::fromString(lastOuistiExpression));
         pe::unloadStage(r);
         for (auto p : roster) {                                       // le stage suivant repart en Normal
             CHECK(r.get<pe::PokemonPortrait>(p).current == Expression::Normal);
         }
+    }
+
+    {   // --- Cinematique de fin du stage 1 : Ramboum se releve, jouee jusqu'au bout ---
+        entt::registry r;
+        pe::initData(r);
+        const auto roster = pe::createNewGame(r, kTestRoster);
+        pe::loadStage(r, roster, "res/stage/01_outro/map.json");
+        auto& state = r.ctx().get<pe::StageState>();
+        CHECK(state.type == pe::StageType::Cinematic && state.running);
+        entt::entity ramboum = entt::null;
+        for (auto [e, actor] : r.view<pe::ScriptActor>().each()) {
+            if (actor.id == "ramboum") {
+                ramboum = e;
+            }
+        }
+        CHECK(ramboum != entt::null);
+        cinematicFrame(r, 1.f / 60.f);
+        CHECK(r.get<pe::Animator>(ramboum).current == pe::AnimId::Sleep); // K.O. simule des le debut
+        float time = 0.f;
+        int said = 0;
+        while (state.running && time < 60.f) {
+            cinematicFrame(r, 1.f / 60.f);
+            time += 1.f / 60.f;
+            if (pe::DialogueHelper::isOpen(r) && pe::DialogueHelper::isFullyRevealed(r)) {
+                pe::DialogueHelper::confirm(r);
+                ++said;
+            }
+        }
+        CHECK(!state.running);
+        int says = 0;
+        const auto outro = pe::StageCommon::readJson("res/stage/01_outro/map.json");
+        for (const auto& command : outro.at("script")) {
+            says += command.at("do") == "say" ? 1 : 0;
+        }
+        CHECK(said == says);
+        CHECK(r.get<pe::Animator>(ramboum).current != pe::AnimId::Sleep); // il s'est releve
+        CHECK(r.get<pe::Animator>(ramboum).facing == pe::Direction::Down); // tour complet
+        pe::unloadStage(r);
     }
 
     {   // --- Erreurs de script ---
@@ -1539,9 +1613,9 @@ static void testEnemyAi(const fs::path& tmp)
         pe::loadStage(g, team, "res/stage/01/map.json");
         auto& state = g.ctx().get<pe::StageState>();
         const auto foes = ai::enemiesOnMap(g);
-        CHECK(foes.size() == 4);
-        const auto ramboum = foes[0], brute1 = foes[1], brute2 = foes[2], last = foes[3];
-        CHECK(g.all_of<AiDormant>(ramboum) && g.all_of<AiDormant>(last));
+        CHECK(foes.size() == 3);                                         // Ramboum (endormi) et deux Racaillou "brute"
+        const auto ramboum = foes[0], brute1 = foes[1], brute2 = foes[2];
+        CHECK(g.all_of<AiDormant>(ramboum));
         CHECK(!g.all_of<AiDormant>(brute1) && !g.all_of<AiDormant>(brute2));
         const auto ramboumTile = g.get<pe::PokemonInfo>(ramboum).tile;
         const auto brute1Tile = g.get<pe::PokemonInfo>(brute1).tile;
@@ -1574,7 +1648,7 @@ static void testEnemyAi(const fs::path& tmp)
         CHECK(frames < 5000);                                            // la phase se termine
         CHECK(state.phase == pe::Phase::Player && state.turn == 2);
         CHECK(g.get<pe::PokemonInfo>(ramboum).tile == ramboumTile);      // endormi : sur place
-        CHECK(g.all_of<AiDormant>(ramboum) && g.all_of<AiDormant>(last));
+        CHECK(g.all_of<AiDormant>(ramboum));
         CHECK(g.get<pe::PokemonInfo>(brute1).tile != brute1Tile);        // la brute a fonce
         CHECK(g.view<pe::AiOrder>().empty());
 
@@ -1586,7 +1660,7 @@ static void testEnemyAi(const fs::path& tmp)
         }
         pe::PhaseHelper::startEnemyPhase(g);
         (void)g.ctx().get<pe::EnemyBrain>().ai->next(g);
-        CHECK(!g.all_of<AiDormant>(ramboum) && !g.all_of<AiDormant>(last));
+        CHECK(!g.all_of<AiDormant>(ramboum));
         g.clear<pe::AiOrder>();
         pe::unloadStage(g);
         CHECK(!g.ctx().get<pe::EnemyBrain>().ai);                       // l'IA disparait avec le niveau
@@ -1655,6 +1729,154 @@ static void testEnemyAi(const fs::path& tmp)
     }
 }
 
+static void testPropsAndShake(const fs::path& tmp)
+{
+    std::cout << "Decors, tremblement, assomme\n";
+    namespace props = pe::PropHelper;
+    using pe::AnimId;
+
+    // --- knockedOut : la pose "EventSleep" de PMDCollab ----------------------------------------
+    entt::registry r;
+    std::vector<entt::entity> roster;
+    startStage(r, roster);
+    const auto evoli = roster[0];
+    const auto* evoliCat = r.get<pe::Animator>(evoli).catalog;
+    const auto& knockedOut = *evoliCat->clips[static_cast<size_t>(AnimId::KnockedOut)];
+    CHECK(knockedOut.rows == 8 && knockedOut.loop);
+    const auto rac = pe::PokemonFactory::createPokemon(r, 74, 4);
+    CHECK(!pe::AnimationHelper::has(r, rac, AnimId::KnockedOut));                // Racaillou ne l'a pas
+    pe::AnimationHelper::play(r, rac, AnimId::KnockedOut);
+    CHECK(r.get<pe::Animator>(rac).current == AnimId::Idle);                     // -> Idle, comme avant
+    r.destroy(rac);
+
+    // --- Tremblement ---------------------------------------------------------------------------
+    const sf::Vector2u win{1280u, 720u};
+    const sf::Vector2f still = pe::CameraHelper::view(r, win).getCenter();
+    CHECK(pe::ShakeHelper::offset(r) == sf::Vector2f{});
+    pe::ShakeHelper::start(r, 1.f, 6.f);
+    pe::ShakeHelper::update(r, 0.1f);
+    CHECK(pe::ShakeHelper::isShaking(r) && pe::ShakeHelper::offset(r) != sf::Vector2f{});
+    CHECK(pe::ShakeHelper::offset(r).length() <= 6.f);
+    CHECK(pe::CameraHelper::view(r, win).getCenter() != still);                  // la carte bouge
+    pe::ShakeHelper::update(r, 1.f);
+    CHECK(!pe::ShakeHelper::isShaking(r) && pe::ShakeHelper::offset(r) == sf::Vector2f{});
+    CHECK(pe::CameraHelper::view(r, win).getCenter() == still);                  // et revient
+
+    // --- Decors : apparition, deplacement, images ------------------------------------------------
+    const auto at = props::cellCenter(r, {2, 3});
+    CHECK(at == sf::Vector2f(2.5f * 24.f, 3.5f * 24.f));                         // centre de la case
+    const auto rock = props::spawn(r, "rock", at, pe::PropLayer::Map, "rock");
+    CHECK(props::find(r, "rock") == rock && r.all_of<pe::StageEntity>(rock));
+    props::moveTo(r, rock, at + sf::Vector2f(0.f, 48.f), 1.f);
+    props::update(r, 0.5f);
+    const float halfway = r.get<pe::Prop>(rock).position.y;
+    CHECK(halfway > at.y && halfway < at.y + 48.f && props::isMoving(r, rock));
+    props::update(r, 0.6f);
+    CHECK(r.get<pe::Prop>(rock).position == at + sf::Vector2f(0.f, 48.f) && !r.all_of<pe::PropMotion>(rock));
+    CHECK(r.get<pe::Prop>(rock).frame == 1);                                     // 1,1 s : 4 images de 0,08 s, en boucle
+    const auto falling = props::spawn(r, "rock", at, pe::PropLayer::Screen);
+    props::moveTo(r, falling, at + sf::Vector2f(0.f, 100.f), 1.f, pe::PropEasing::Fall);
+    props::update(r, 0.5f);
+    CHECK(r.get<pe::Prop>(falling).position.y < at.y + 50.f);                    // "fall" part doucement
+    const auto fixed = props::spawn(r, "test_still", at, pe::PropLayer::Map);
+    props::update(r, 1.f);
+    CHECK(r.get<pe::Prop>(fixed).frame == 0);                                    // une seule image
+    CHECK(props::frameRect(r.get<pe::Prop>(fixed)).size == sf::Vector2i(128, 32)); // toute l'image
+    CHECK(throws([&] { props::spawn(r, "personne", at, pe::PropLayer::Map); }));
+    props::remove(r, falling);
+    props::remove(r, fixed);
+    CHECK(!r.valid(falling) && props::find(r, "rock") == rock);
+
+    // --- Tri des decors de carte avec les pokemon ----------------------------------------------
+    r.get<pe::Prop>(rock).position = props::cellCenter(r, {4, 12});
+    teleport(r, evoli, 2, 10);                                                   // plus haut que le rocher
+    const auto order = pe::Renderer::mapDrawOrder(r);
+    auto index = [&](entt::entity e) { return std::find(order.begin(), order.end(), e) - order.begin(); };
+    CHECK(index(evoli) < index(rock));                                           // derriere le rocher
+    CHECK(index(rock) < index(roster[1]));                                       // Gobou (4,13) : devant
+    pe::ShakeHelper::start(r, 1.f, 6.f);
+
+    // Fin du stage : plus de decor, plus de tremblement
+    pe::unloadStage(r);
+    CHECK(r.view<pe::Prop>().empty() && !pe::ShakeHelper::isShaking(r));
+
+    // --- "props" dans le map.json d'un combat : visuels seulement -------------------------------
+    pe::loadStage(r, roster, writeCombatVariant(tmp, "props_combat.json", {
+        {"props", nlohmann::json::array({
+            {{"id", "portail"}, {"prop", "rock"}, {"x", 3}, {"y", 11}},
+            {{"id", "sur_ennemi"}, {"prop", "rock"}, {"x", 5}, {"y", 2}}})}}));
+    CHECK(r.view<pe::Prop>().size() == 2 && props::find(r, "portail") != entt::null);
+    const auto reach = pe::RangeHelper::reachableTiles(r, evoli);
+    CHECK(std::find(reach.begin(), reach.end(), tileAt(r, 3, 11)) != reach.end()); // la case reste atteignable
+    teleport(r, evoli, 5, 3);
+    const auto ratentif = pokemonAt(r, 5, 2);
+    CHECK(pe::ActionStateHelper::canAttackTarget(r, evoli, ratentif));            // et l'ennemi attaquable
+    pe::unloadStage(r);
+    CHECK(throws([&] {
+        pe::loadStage(r, roster, writeCombatVariant(tmp, "props_double.json", {
+            {"props", nlohmann::json::array({{{"id", "a"}, {"prop", "rock"}, {"x", 3}, {"y", 11}},
+                                             {{"id", "a"}, {"prop", "rock"}, {"x", 4}, {"y", 11}}})}}));
+    }));
+
+    // --- La cinematique de demonstration ---------------------------------------------------------
+    {
+        entt::registry c;
+        pe::initData(c);
+        const auto team = pe::createNewGame(c, kTestRoster);
+        pe::loadStage(c, team, "res/stage/test_props/map.json");
+        auto& state = c.ctx().get<pe::StageState>();
+        const auto gobou = team[1], ouisti = team[2];
+        CHECK(props::find(c, "eboulis") != entt::null);                           // pose par "props"
+        bool shookWhileFalling = false, twoFalling = false, r3BeforeR2Landed = false;
+        float time = 0.f;
+        while (state.running && time < 20.f) {
+            cinematicFrame(c, 1.f / 60.f);
+            time += 1.f / 60.f;
+            const auto r1 = props::find(c, "r1"), r2 = props::find(c, "r2");
+            shookWhileFalling = shookWhileFalling || (pe::ShakeHelper::isShaking(c) && props::isMoving(c, r1));
+            twoFalling = twoFalling || (props::isMoving(c, r1) && props::isMoving(c, r2));
+            r3BeforeR2Landed = r3BeforeR2Landed || (props::isMoving(c, r2) && props::find(c, "r3") != entt::null);
+        }
+        CHECK(!state.running);
+        CHECK(shookWhileFalling && twoFalling);                                  // "wait": false
+        CHECK(!r3BeforeR2Landed);                                                // r2 bloque le script jusqu'a l'arrivee
+        CHECK(props::find(c, "r3") == entt::null);                               // removeProp
+        CHECK(c.get<pe::Prop>(props::find(c, "r2")).position == sf::Vector2f(430.f, 470.f));
+        CHECK(c.get<pe::Prop>(props::find(c, "r2")).layer == pe::PropLayer::Screen);
+        CHECK(c.get<pe::Animator>(gobou).current == AnimId::KnockedOut);
+        CHECK(c.get<pe::Animator>(ouisti).current == AnimId::Sleep);
+        pe::unloadStage(c);
+        CHECK(c.view<pe::Prop>().empty());
+
+        // Erreurs de chargement du script : decor inconnu, id inconnu, id en double
+        auto base = pe::StageCommon::readJson("res/stage/test_props/map.json");
+        base["background"] = fs::absolute("res/stage/01/background.png").generic_string();
+        base["terrain"] = fs::absolute("res/stage/01/background.pmdmap").generic_string();
+        auto bad = [&](const std::string& name, const nlohmann::json& command) {
+            auto json = base;
+            json["script"] = nlohmann::json::array({command});
+            std::ofstream(tmp / name) << json.dump();
+            return throws([&] { pe::loadStage(c, team, tmp / name); });
+        };
+        {
+            const bool failed = bad("props_unknown.json", {{"do", "prop"}, {"id", "x"}, {"prop", "personne"}, {"at", {1, 1}}});
+            CHECK(failed);
+        }
+        {
+            const bool failed = bad("props_noid.json", {{"do", "moveProp"}, {"id", "x"}, {"to", {1, 1}}, {"seconds", 1}});
+            CHECK(failed);
+        }
+        {
+            const bool failed = bad("props_dup.json", {{"do", "prop"}, {"id", "eboulis"}, {"prop", "rock"}, {"at", {1, 1}}});
+            CHECK(failed);
+        }
+        {
+            const bool failed = bad("props_layer.json", {{"do", "prop"}, {"id", "x"}, {"prop", "rock"}, {"layer", "ciel"}, {"at", {1, 1}}});
+            CHECK(failed);
+        }
+    }
+}
+
 int main()
 {
     std::cout << std::unitbuf;
@@ -1678,6 +1900,7 @@ int main()
         testDialogues(tmp);
         testInputs();
         testEnemyAi(tmp);
+        testPropsAndShake(tmp);
     } catch (const std::exception& e) {
         std::cerr << "Exception inattendue : " << e.what() << '\n';
         ++g_failures;
