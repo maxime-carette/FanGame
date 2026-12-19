@@ -21,6 +21,12 @@
       "displayName": "Release",
       "configurePreset": "msvc",
       "configuration": "Release"
+    },
+    {
+      "name": "release-console",
+      "displayName": "Release (console)",
+      "configurePreset": "msvc",
+      "configuration": "ReleaseConsole"
     }
   ]
 }
