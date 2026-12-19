@@ -28,6 +28,10 @@ entt::entity find(entt::registry& registry, const std::string& id);
 void moveTo(entt::registry& registry, entt::entity prop, sf::Vector2f to, float seconds,
             PropEasing easing = PropEasing::Linear);
 bool isMoving(entt::registry& registry, entt::entity prop);
+
+// Fondu de son opacite actuelle vers `alpha` (0 = invisible, 1 = opaque), en `seconds` secondes.
+void fadeTo(entt::registry& registry, entt::entity prop, float alpha, float seconds);
+bool isFading(entt::registry& registry, entt::entity prop);
 void remove(entt::registry& registry, entt::entity prop);
 
 // Fait avancer les images et les deplacements de tous les decors.

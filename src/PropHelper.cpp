@@ -11,6 +11,7 @@
 #include <SFML/Graphics/View.hpp>
 
 #include <algorithm>
+#include <cstdint>
 #include <filesystem>
 #include <stdexcept>
 
@@ -127,6 +128,26 @@ bool isMoving(entt::registry& registry, entt::entity prop)
     return registry.valid(prop) && registry.all_of<PropMotion>(prop);
 }
 
+void fadeTo(entt::registry& registry, entt::entity prop, float alpha, float seconds)
+{
+    if (!registry.valid(prop) || !registry.all_of<Prop>(prop)) {
+        return;
+    }
+    auto& p = registry.get<Prop>(prop);
+    alpha = std::clamp(alpha, 0.f, 1.f);
+    if (seconds <= 0.f) {
+        p.alpha = alpha;
+        registry.remove<PropFade>(prop);
+        return;
+    }
+    registry.emplace_or_replace<PropFade>(prop, PropFade{p.alpha, alpha, seconds, 0.f});
+}
+
+bool isFading(entt::registry& registry, entt::entity prop)
+{
+    return registry.valid(prop) && registry.all_of<PropFade>(prop);
+}
+
 void remove(entt::registry& registry, entt::entity prop)
 {
     if (registry.valid(prop)) {
@@ -170,6 +191,20 @@ void update(entt::registry& registry, float dt)
     for (const auto entity : arrived) {
         registry.remove<PropMotion>(entity);
     }
+
+    // Les fondus
+    std::vector<entt::entity> faded;
+    for (auto [entity, prop, fade] : registry.view<Prop, PropFade>().each()) {
+        fade.elapsed = std::min(fade.duration, fade.elapsed + dt);
+        prop.alpha = fade.from + (fade.to - fade.from) * (fade.elapsed / fade.duration);
+        if (fade.elapsed >= fade.duration) {
+            prop.alpha = fade.to;
+            faded.push_back(entity);
+        }
+    }
+    for (const auto entity : faded) {
+        registry.remove<PropFade>(entity);
+    }
 }
 
 sf::IntRect frameRect(const Prop& prop)
@@ -185,6 +220,7 @@ void drawProp(const Prop& prop, sf::RenderTarget& target)
     const float scale = prop.layer == PropLayer::Screen ? prop.def->scale : 1.f;
     sprite.setScale({scale, scale});
     sprite.setPosition(prop.position);
+    sprite.setColor(sf::Color(255, 255, 255, static_cast<std::uint8_t>(std::clamp(prop.alpha, 0.f, 1.f) * 255.f)));
     target.draw(sprite);
 }
 

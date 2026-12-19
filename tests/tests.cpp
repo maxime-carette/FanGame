@@ -295,7 +295,7 @@ static void testDatabase(const fs::path& tmp)
 {
     std::cout << "Base de donnees\n";
     const auto db = pe::loadDatabase("res/data/pokemon.json", "res/data/moves.json");
-    CHECK(db.species.size() == 7);                                  // + Racaillou
+    CHECK(db.species.size() == 8);                                  // + Racaillou, Embrylex
     CHECK(db.species.at(74).name == "Racaillou" && db.moves.contains("rock_throw"));
     CHECK(db.species.at(258).movePoints == 4);
     CHECK(db.moves.at("water_gun").category == pe::MoveCategory::Special);
@@ -1097,6 +1097,46 @@ static void testStages(const fs::path& tmp)
         for (auto p : roster) {                                       // le stage suivant repart en Normal
             CHECK(r.get<pe::PokemonPortrait>(p).current == Expression::Normal);
         }
+    }
+
+    {   // --- Cinematique d'entree du stage 2 : le sous-sol, jouee jusqu'au bout ---
+        entt::registry r;
+        pe::initData(r);
+        const auto roster = pe::createNewGame(r, kTestRoster);
+        const auto gobou = roster[1], ouisti = roster[2], brindi = roster[3];
+        pe::loadStage(r, roster, "res/stage/02_intro/map.json");
+        auto& state = r.ctx().get<pe::StageState>();
+        CHECK(state.type == pe::StageType::Cinematic && state.running);
+        cinematicFrame(r, 1.f / 60.f);
+        const auto evoli = pe::PropHelper::find(r, "evoli");
+        CHECK(evoli != entt::null && r.get<pe::Prop>(evoli).alpha == 0.f);  // invisible au debut
+        float time = 0.f;
+        int said = 0;
+        bool halfVisible = false;
+        while (state.running && time < 90.f) {
+            const float alpha = r.get<pe::Prop>(evoli).alpha;
+            halfVisible = halfVisible || (alpha > 0.2f && alpha < 0.8f);
+            cinematicFrame(r, 1.f / 60.f);
+            time += 1.f / 60.f;
+            if (pe::DialogueHelper::isOpen(r) && pe::DialogueHelper::isFullyRevealed(r)) {
+                pe::DialogueHelper::confirm(r);
+                ++said;
+            }
+        }
+        CHECK(!state.running);
+        const auto json = pe::StageCommon::readJson("res/stage/02_intro/map.json");
+        int says = 0;
+        for (const auto& command : json.at("script")) {
+            says += command.at("do") == "say" ? 1 : 0;
+        }
+        CHECK(said == says);
+        CHECK(r.get<pe::PokemonInfo>(ouisti).tile == tileAt(r, 12, 8));   // devant le cristal
+        CHECK(r.get<pe::PokemonInfo>(gobou).tile == tileAt(r, 10, 8));
+        CHECK(r.get<pe::PokemonInfo>(brindi).tile == tileAt(r, 11, 9));
+        CHECK(r.view<pe::Hidden>().empty());                              // Embrylex et les gardes sont la
+        CHECK(halfVisible);                                               // fondu progressif
+        CHECK(r.get<pe::Prop>(evoli).alpha == 1.f && !pe::PropHelper::isFading(r, evoli));
+        pe::unloadStage(r);
     }
 
     {   // --- Cinematique de fin du stage 1 : Ramboum se releve, jouee jusqu'au bout ---

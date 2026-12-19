@@ -55,6 +55,15 @@ struct Prop {
     int frame = 0;
     float elapsed = 0.f;
     bool finished = false; // animation non bouclee arrivee au bout
+    float alpha = 1.f;     // opacite : 0 = invisible, 1 = opaque
+};
+
+// L'opacite du decor va de `from` a `to`.
+struct PropFade {
+    float from = 1.f;
+    float to = 1.f;
+    float duration = 0.f;
+    float elapsed = 0.f;
 };
 
 // Le decor se deplace de `from` a `to` ; retire a l'arrivee.

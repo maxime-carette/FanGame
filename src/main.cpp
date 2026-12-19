@@ -52,6 +52,10 @@ int main([[maybe_unused]] int argc, char** argv) // argc ne sert qu'en Debug (st
         if (pe::runStage(registry, window, input, roster, "res/stage/01_outro/map.json") == pe::StageChoice::Quit) {
             return 0;
         }
+        // Stage 2 : le sous-sol cache, le cristal et l'arrivee d'Embrylex.
+        if (pe::runStage(registry, window, input, roster, "res/stage/02_intro/map.json") == pe::StageChoice::Quit) {
+            return 0;
+        }
     } catch (const std::exception& e) {
         std::cerr << "Erreur : " << e.what() << '\n';
         return 1;

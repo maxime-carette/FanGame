@@ -170,7 +170,16 @@ ScriptCommand parseCommand(entt::registry& registry, const ActorMap& actors, Pro
             command.from = propPoint(registry, command.layer, j.at("at"));
             command.target = command.from;
         }
+        command.alpha = j.value("alpha", 1.f); // 0 : invisible, pour le faire apparaitre ensuite avec fadeProp
         props.emplace(command.propId, command.layer);
+    } else if (op == "fadeProp") {
+        command.op = ScriptOp::FadeProp;
+        command.propId = j.at("id").get<std::string>();
+        if (!props.contains(command.propId)) {
+            throw std::runtime_error("fadeProp : decor inconnu '" + command.propId + "' (cree par un \"prop\" plus haut ?)");
+        }
+        command.alpha = j.at("alpha").get<float>();
+        command.seconds = j.at("seconds").get<float>();
     } else if (op == "moveProp" || op == "removeProp") {
         command.op = op == "moveProp" ? ScriptOp::MoveProp : ScriptOp::RemoveProp;
         command.propId = j.at("id").get<std::string>();
@@ -205,7 +214,7 @@ ScriptCommand parseCommand(entt::registry& registry, const ActorMap& actors, Pro
     } else {
         throw std::runtime_error("commande de script inconnue '" + op +
                                  "' (wait, waitAll, walk, face, anim, expression, show, hide, fadeIn, fadeOut, say, "
-                                 "shake, prop, moveProp, removeProp)");
+                                 "shake, prop, moveProp, removeProp, fadeProp)");
     }
     return command;
 }
@@ -255,6 +264,7 @@ bool start(entt::registry& registry, const ScriptCommand& command)
         return ShakeHelper::isShaking(registry);
     case ScriptOp::Prop: {
         const auto prop = PropHelper::spawn(registry, command.propName, command.from, command.layer, command.propId);
+        PropHelper::fadeTo(registry, prop, command.alpha, 0.f);
         if (command.moves) {
             PropHelper::moveTo(registry, prop, command.target, command.seconds, command.easing);
         }
@@ -268,6 +278,11 @@ bool start(entt::registry& registry, const ScriptCommand& command)
     case ScriptOp::RemoveProp:
         PropHelper::remove(registry, PropHelper::find(registry, command.propId));
         return false;
+    case ScriptOp::FadeProp: {
+        const auto prop = PropHelper::find(registry, command.propId);
+        PropHelper::fadeTo(registry, prop, command.alpha, command.seconds);
+        return PropHelper::isFading(registry, prop);
+    }
     case ScriptOp::Say:
         DialogueHelper::open(registry, command.actor, command.text,
                              command.hasExpression ? std::optional<Expression>(command.expression) : std::nullopt);
@@ -297,6 +312,8 @@ bool isDone(entt::registry& registry, const RunningCommand& running)
     case ScriptOp::Prop:
     case ScriptOp::MoveProp:
         return !PropHelper::isMoving(registry, PropHelper::find(registry, command.propId));
+    case ScriptOp::FadeProp:
+        return !PropHelper::isFading(registry, PropHelper::find(registry, command.propId));
     case ScriptOp::Say:
         return !DialogueHelper::isOpen(registry); // fermee par Entree / clic (DialogueHelper::confirm)
     default:

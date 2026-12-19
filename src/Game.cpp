@@ -147,8 +147,8 @@ void drawWorld(entt::registry& registry, sf::RenderTarget& target)
     if (combat) {
         CombatStage::renderOverPokemons(registry, target); // panneaux ; en cinematique, rien
     }
-    Renderer::drawDialogue(registry, target); // la replique ouverte (commun aux deux types)
-    FadeHelper::draw(registry, target);       // un fondu recouvre aussi la boite de dialogue
+    FadeHelper::draw(registry, target);       // le fondu recouvre la carte et les panneaux...
+    Renderer::drawDialogue(registry, target); // ...mais pas la replique : on peut parler dans le noir
 }
 
 void render(entt::registry& registry, sf::RenderWindow& window)

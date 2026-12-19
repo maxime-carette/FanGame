@@ -40,5 +40,11 @@
     "base": { "hp": 40, "atk": 80, "def": 100, "spAtk": 30, "spDef": 30, "speed": 20 },
     "movePoints": 3,
     "moves": ["tackle", "rock_throw"]
+  },
+  "246": {
+    "name": "Embrylex", "type": "rock",
+    "base": { "hp": 50, "atk": 64, "def": 50, "spAtk": 45, "spDef": 50, "speed": 41 },
+    "movePoints": 4,
+    "moves": ["tackle", "bite", "rock_throw"]
   }
 }
