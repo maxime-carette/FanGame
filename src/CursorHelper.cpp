@@ -114,19 +114,32 @@ void onAccept(entt::registry& registry, sf::Vector2u windowSize)
 {
     const auto& c = get(registry);
 
-    // Sur un panneau : attaque a equiper ou bouton Attaquer.
-    if (!Layout::isOnMapArea(windowSize, c.pixel)) {
-        const Interface::Hit hit = Interface::hitTest(registry, windowSize, c.pixel);
-        if (hit.kind == Interface::Hit::Kind::MoveSlot) {
-            ActionStateHelper::equipMove(registry, ActionStateHelper::selected(registry), hit.index);
-        } else if (hit.kind == Interface::Hit::Kind::AttackButton) {
-            ActionStateHelper::confirmAttack(registry);
-        }
+    // L'interface d'abord, meme sur la carte : la prevision est posee dessus.
+    using Kind = Interface::Hit::Kind;
+    const Interface::Hit hit = Interface::hitTest(registry, windowSize, c.pixel);
+    switch (hit.kind) {
+    case Kind::MoveSlot:
+        ActionStateHelper::equipMove(registry, ActionStateHelper::selected(registry), hit.index);
         return;
+    case Kind::PassButton:
+        ActionStateHelper::confirmEndTurn(registry);
+        return;
+    case Kind::CancelMoveButton:
+        ActionStateHelper::confirmCancelMove(registry);
+        return;
+    case Kind::AttackButton:
+        ActionStateHelper::confirmAttack(registry);
+        return;
+    case Kind::Panel:
+        return;
+    case Kind::None:
+        break;
     }
 
-    // Sur la carte : c'est la machine a etats qui decide.
-    ActionStateHelper::handleClick(registry, c.hoveredTile);
+    // Rien de l'interface ici : sur la carte, c'est la machine a etats qui decide.
+    if (Layout::isOnMapArea(windowSize, c.pixel)) {
+        ActionStateHelper::handleClick(registry, c.hoveredTile);
+    }
 }
 
 } // namespace pe::CursorHelper

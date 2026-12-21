@@ -174,7 +174,7 @@ autres stats = 2 × base × niveau / 100 + 5</pre>
       </table>
       <p>★ <b>L'attaque équipée</b> (l'arme de Fire Emblem) : c'est elle qui fixe la portée rouge, qui est utilisée pour
         attaquer, et avec laquelle le pokémon <b>riposte</b> quand on l'attaque. On la change en cliquant sur une attaque
-        dans le panneau gauche. Plus de PP → la suivante est équipée automatiquement.</p>
+        dans sa fiche. Plus de PP → la suivante est équipée automatiquement.</p>
     </section>
 
     <!-- ---------------------------------------------------------------- -->
@@ -231,7 +231,7 @@ autres stats = 2 × base × niveau / 100 + 5</pre>
       <h2><code>Playable</code><span class="tag ally">tag</span></h2>
       <p>Un tag vide : il n'a aucun champ, seule sa <b>présence</b> compte. Il marque nos pokémon.</p>
       <ul>
-        <li>Seuls les <code>Playable</code> sont sélectionnables et rejoignent le panneau gauche.</li>
+        <li>Seuls les <code>Playable</code> sont sélectionnables et ont leur fiche à gauche.</li>
         <li>« Allié » / « ennemi » se décide par comparaison : même statut <code>Playable</code> = allié (on le traverse,
           on ne l'attaque pas) ; statut différent = ennemi (il bloque le passage, on peut l'attaquer).</li>
         <li>Un Ratentif a exactement les mêmes composants qu'Évoli… sauf celui-ci.</li>
@@ -292,8 +292,8 @@ autres stats = 2 × base × niveau / 100 + 5</pre>
       <h2><code>Selected</code> / <code>Targeted</code><span class="tag temp">tags</span></h2>
       <p>Deux tags, au plus une entité chacun, posés et retirés uniquement par <code>ActionStateHelper</code> :</p>
       <ul>
-        <li><code>Selected</code> : l'allié qu'on est en train de jouer (cadre jaune, panneau gauche verrouillé sur lui). Il fait un petit <b>Hop</b> quand on le sélectionne.</li>
-        <li><code>Targeted</code> : l'ennemi verrouillé comme cible (cadre rouge, prévision et bouton Attaquer à droite).</li>
+        <li><code>Selected</code> : l'allié qu'on est en train de jouer (cadre jaune, fiche de gauche verrouillée sur lui). Il fait un petit <b>Hop</b> quand on le sélectionne.</li>
+        <li><code>Targeted</code> : l'ennemi verrouillé comme cible (cadre rouge, fiche de droite verrouillée sur lui, bouton Attaquer dans la prévision).</li>
       </ul>
       <p>N'importe quelle partie du code demande simplement <code>registry.view&lt;Selected&gt;()</code>.</p>
     </section>

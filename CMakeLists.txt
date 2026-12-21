@@ -87,6 +87,10 @@ add_library(pe_core STATIC
     src/InputManager.cpp
     src/MovementHelper.cpp
     src/Interface.cpp
+    src/ui/UiDraw.cpp
+    src/ui/StageTitle.cpp
+    src/ui/PokemonCombatInfo.cpp
+    src/ui/PrevisionInfo.cpp
     src/PhaseHelper.cpp
     src/PokemonFactory.cpp
     src/PortraitHelper.cpp

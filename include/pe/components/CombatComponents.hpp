@@ -22,7 +22,8 @@ struct Fainted {};
 
 // --- Etat global, dans registry.ctx() ---
 
-// Dernier combat, pour l'interface (les noms sont copies : l'ennemi KO est detruit).
+// Dernier combat (les noms sont copies : l'ennemi KO est detruit).
+// Plus affiche pour le moment : servira au "-7" / "Rate" et a l'historique.
 struct LastCombat {
     bool valid = false;
     std::string attacker;

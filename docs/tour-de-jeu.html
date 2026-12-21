@@ -62,9 +62,9 @@
   <div class="flow">
     <div class="box"><b>handleInputEvent</b><span>notre événement <code>Accept</code> (clic gauche, Entrée ou A)</span></div>
     <div class="arrow">→</div>
-    <div class="box"><b>CursorHelper::onAccept</b><span>le curseur est-il sur un panneau ou sur la carte ?</span></div>
+    <div class="box"><b>CursorHelper::onAccept</b><span>l'interface d'abord, sinon la carte</span></div>
     <div class="arrow">→</div>
-    <div class="box"><b>Interface::hitTest</b><span>panneau : attaque à équiper, bouton Attaquer</span></div>
+    <div class="box"><b>Interface::hitTest</b><span>interface : attaque à équiper, Passer, Annuler déplacement, Attaquer</span></div>
     <div class="arrow">ou</div>
     <div class="box"><b>ActionStateHelper::handleClick</b><span>carte : c'est la machine à états qui décide</span></div>
   </div>
@@ -104,13 +104,17 @@
     <tr><th>Situation</th><th>Accept sur</th><th>Effet</th></tr>
     <tr><td>rien de sélectionné</td><td>un allié qui n'a pas fini</td><td>sélection (tag <code>Selected</code>, petit saut Hop) + portées</td></tr>
     <tr><td>sélectionné, Idle</td><td>une case bleue libre</td><td><code>moveTo</code> : il marche jusqu'à la case, puis → Moved</td></tr>
-    <tr><td>sélectionné, Idle ou Moved</td><td>un ennemi attaquable, pas encore ciblé</td><td>il devient la cible (tag <code>Targeted</code>), prévision à droite</td></tr>
+    <tr><td>sélectionné, Idle ou Moved</td><td>un ennemi attaquable, pas encore ciblé</td><td>il devient la cible (tag <code>Targeted</code>), bouton Attaquer dans la prévision</td></tr>
     <tr><td>sélectionné, Idle ou Moved</td><td>l'ennemi déjà ciblé (ou bouton Attaquer)</td><td><code>attack</code> → End</td></tr>
-    <tr><td>sélectionné, Idle ou Moved</td><td>lui-même</td><td><code>endTurn</code> (« passer »)</td></tr>
+    <tr><td>sélectionné, Idle ou Moved</td><td>lui-même (ou bouton Passer)</td><td><code>endTurn</code></td></tr>
     <tr><td>sélectionné</td><td>un autre allié disponible</td><td>change de sélection (l'ancien garde son état)</td></tr>
     <tr><td>sélectionné</td><td>ailleurs</td><td>désélection</td></tr>
   </table>
   <p><code>Cancel</code> : retire d'abord la cible ; sinon annule le déplacement (retour à la case d'origine) ; sinon désélectionne.</p>
+  <p>Le bouton <b>Annuler déplacement</b> (visible seulement après un déplacement) fait la même annulation. Comme la
+    prévision est posée <b>sur</b> la carte, <code>onAccept</code> interroge l'interface en premier : quand un ennemi est
+    ciblé, un clic dans la prévision ne traverse pas vers la case dessous. Quand il est seulement survolé, le clic
+    traverse, pour pouvoir cibler un ennemi placé dessous.</p>
 
   <!-- ===================================================================== -->
   <h2><span class="step-no">3</span>Les cases bleues et rouges</h2>
@@ -126,7 +130,7 @@
         puis leurs voisines (coût 2)… jusqu'à épuiser ses points de mouvement. Murs, eau et ennemis bloquent ; un allié
         se traverse mais on ne peut pas s'y arrêter.</p>
       <p>Le rouge utilise la portée de <b>l'attaque équipée</b> (distance en cases, sans diagonale) : changer d'attaque
-        dans le panneau change le rouge.</p>
+        dans la fiche change le rouge.</p>
       <h3 id="survol">Au survol : les mêmes couleurs, plus transparentes</h3>
       <p>Passer le curseur sur un pokémon montre sa zone en bleu et rouge très transparents. C'est un composant à part,
         <code>TileHoverRange</code>, posé par <code>RangeHelper::showHoverRanges</code> : il ne sert qu'au dessin, et les
@@ -183,8 +187,8 @@
 
   <!-- ===================================================================== -->
   <h2><span class="step-no">4</span>Viser : deux « Accept » et une prévision</h2>
-  <p>Survoler un ennemi attaquable affiche déjà la <b>prévision</b> dans le panneau droit (<code>AttackHelper::forecast</code>) :
-    dégâts, chance de toucher, PV restants, riposte prévue. Le premier <code>Accept</code> sur l'ennemi le <b>verrouille</b> comme cible,
+  <p>Survoler un ennemi attaquable affiche déjà la <b>prévision</b> en bas de la carte (<code>AttackHelper::forecast</code>) :
+    en haut notre attaque et la barre de PV de l'ennemi après, en bas notre barre après et sa riposte. Le premier <code>Accept</code> sur l'ennemi le <b>verrouille</b> comme cible,
     le deuxième (ou <code>Accept</code> sur le bouton Attaquer) lance l'attaque. Rapide, et pas d'attaque par erreur.</p>
   <figure>
     <img src="apercu_combat.png" alt="Prévision de combat">
@@ -226,7 +230,7 @@
     <li><b>strike</b> : PP − 1, tirage de précision (<code>CombatRng</code>), dégâts si touché. Sous un quart de ses PV, le défenseur prend la tête <b>Pain</b>.</li>
     <li><b>riposte</b> : si le défenseur survit, que l'attaquant est à portée de <b>son attaque équipée</b> et qu'elle a des PP, il frappe en retour (même calcul).</li>
     <li><b>PP</b> : une attaque tombée à 0 PP est remplacée automatiquement par la suivante qui en a.</li>
-    <li><b>LastCombat</b> : le résultat est gardé pour la ligne « Dernier combat » de l'interface.</li>
+    <li><b>LastCombat</b> : le résultat est gardé dans le ctx. Il n'est pas affiché pour le moment (prévu : « -7 » / « Raté » sur la carte, historique).</li>
     <li class="lock"><b>knockOut</b> : un pokémon à 0 PV quitte la carte tout de suite pour les règles. S'il a une
       animation Faint, il reçoit <code>Fainting</code> et tombe, joué avec <code>AnimWait::Yes</code> (verrou) ; à la
       fin de l'animation, l'ennemi est détruit (l'allié reste dans le roster, tag <code>Fainted</code>).</li>
@@ -352,8 +356,8 @@
     </div>
     <figure>
       <img src="apercu_ia.png" alt="Un Racaillou vise Ouisticram">
-      <figcaption>Tour 4, phase ennemie : un Racaillou <code>brute</code> a foncé et vise Ouisticram à 2 cases. Ramboum
-        et le dernier Racaillou dorment encore.</figcaption>
+      <figcaption>Tour 3, phase ennemie : un Racaillou <code>brute</code> a foncé et vise Ouisticram à 2 cases.
+        L'interface ne montre que le titre : on regarde les ennemis agir.</figcaption>
     </figure>
   </div>
 

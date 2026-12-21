@@ -125,7 +125,7 @@ pe::initLibraries(registry, window);
     <tr><td>EnemyBrain</td><td>L'IA du niveau en cours (<code>"ai"</code> de <code>map.json</code>), voir <a href="tour-de-jeu.html#ia">la phase ennemie</a></td><td>créée à chaque combat, détruite à la fin</td></tr>
     <tr><td>CinematicScript</td><td>La file de commandes de la cinématique en cours</td><td>lue à chaque cinématique</td></tr>
     <tr><td>StageResources</td><td>L'image de fond du stage</td><td>libérée à la fin du stage</td></tr>
-    <tr><td>LastCombat</td><td>Résultat du dernier échange, pour l'interface</td><td>remis à zéro à chaque stage</td></tr>
+    <tr><td>LastCombat</td><td>Résultat du dernier échange (pas encore affiché)</td><td>remis à zéro à chaque stage</td></tr>
   </table>
 
   <h3>La base de données</h3>
@@ -280,7 +280,7 @@ terrain
 
   <figure>
     <img src="apercu_combat.png" alt="Le stage de test en jeu">
-    <figcaption>Le stage de test (<code>test_combat</code>) en jeu : panneau des alliés à gauche, carte au milieu, panneau des ennemis à droite.</figcaption>
+    <figcaption>Le stage de test (<code>test_combat</code>) en jeu : la fiche de l'allié à gauche, celle de l'ennemi à droite, la prévision en bas de la carte.</figcaption>
   </figure>
 
   <!-- ===================================================================== -->
@@ -305,7 +305,7 @@ terrain
     <div class="card">
       <h3>render</h3>
       Commun : fond, puis pokémon et décors de carte triés ensemble (<code>drawMapObjects</code>), décors d'écran, boîte de dialogue (<code>drawDialogue</code>), fondu, et le curseur par-dessus tout (<code>drawCursor</code>).<br>
-      Combat : bonus, cases bleues / rouges, flèche, cadres de case (sous les pokémon) ; panneaux (par-dessus).
+      Combat : bonus, cases bleues / rouges, flèche, cadres de case (sous les pokémon) ; interface (par-dessus, voir <a href="#interface">L'interface de combat</a>).
     </div>
   </div>
   <p>La boucle s'arrête quand <code>StageState::running</code> passe à faux : condition de fin d'un combat, script
@@ -315,6 +315,19 @@ terrain
     <img src="apercu_fin_combat.png" alt="Écran de fin de combat">
     <figcaption>L'écran de fin d'un combat, par-dessus la dernière image du stage.</figcaption>
   </figure>
+  <h3 id="interface">L'interface de combat : trois classes</h3>
+  <p>Chaque morceau d'écran est une petite classe de <code>pe/ui/</code>. L'objet est <b>créé pour l'image en cours, puis
+    jeté</b> : il lit tout dans le registre et ne garde aucune copie des PV ou des attaques.</p>
+  <table>
+    <tr><th>Classe</th><th>Dessine</th><th>Cliquable</th></tr>
+    <tr><td><code>StageTitle</code></td><td>« Tour 2 - Phase joueur », en haut au milieu (rouge en phase ennemie)</td><td>rien</td></tr>
+    <tr><td><code>PokemonCombatInfo</code></td><td>la fiche d'un pokémon, donné par son entité : à gauche en bleu s'il est <code>Playable</code>, sinon à droite en rouge. Deux au maximum.</td><td>attaques, Passer, Annuler déplacement (allié sélectionné seulement)</td></tr>
+    <tr><td><code>PrevisionInfo</code></td><td>la prévision, en bas de la carte</td><td>Attaquer (ennemi ciblé seulement)</td></tr>
+  </table>
+  <p><code>Interface::combatScreen</code> décide lesquelles sont à l'écran. Le dessin (<code>Renderer::renderInterface</code>)
+    et le clic (<code>Interface::hitTest</code>) appellent tous les deux cette fonction : ce qu'on voit est toujours ce
+    qu'on clique. Une fiche vide n'est pas dessinée. Pendant la phase ennemie, il ne reste que le titre. Les outils
+    communs (textes, barre de PV, dégradé) sont des fonctions libres dans <code>UiDraw</code>.</p>
   <p><code>dt</code> est le temps écoulé depuis l'image précédente (comme <code>Time.deltaTime</code>) : les animations et
     la caméra avancent à la même vitesse quel que soit le nombre d'images par seconde.</p>
 

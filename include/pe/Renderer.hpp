@@ -20,7 +20,7 @@ void drawPokemon(entt::registry& registry, entt::entity pokemon, sf::RenderTarge
 // un pokemon plus bas qu'un decor passe devant lui. mapDrawOrder donne cet ordre (teste sans dessiner).
 std::vector<entt::entity> mapDrawOrder(entt::registry& registry);
 void drawMapObjects(entt::registry& registry, sf::RenderTarget& target);
-// Calque d'interface (panneau a droite), en coordonnees ecran. Defini dans Interface.cpp.
+// Calque d'interface de combat (bandeau, fiches, prevision), en coordonnees ecran. Defini dans Interface.cpp.
 void renderInterface(entt::registry& registry, sf::RenderTarget& target);
 
 // Ecran de fin de combat par-dessus le stage : titre Victoire / Defaite et bouton. Dans Interface.cpp.

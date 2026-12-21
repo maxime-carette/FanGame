@@ -1004,3 +1004,15 @@ while (window.isOpen()) {
 - Script : `shake`, `prop`, `moveProp`, `removeProp` ; `"props"` dans map.json (combat et cinématique), visuels seulement.
 - `res/tools/PropMaker/make_rock.ps1` → `res/props/rock/` (4 images 32×32) ; `res/props/test_still/` (une image, pour les tests).
 - `res/stage/test_props` : cinématique de démonstration (Gobou assommé, Ouisticram endormi, trois rochers, un rocher de carte).
+
+---
+
+# Étape 11 — Refonte de l'interface de combat (fait)
+
+- Dessinée d'abord en maquette : `maquette/combat.html` ; décisions et choses à faire ensuite dans `maquette/a-faire.md`.
+- Trois classes dans `pe/ui/`, créées pour l'image en cours puis jetées : `StageTitle`, `PokemonCombatInfo` (une par pokémon affiché, deux au maximum), `PrevisionInfo`. Outils communs en fonctions libres : `UiDraw`.
+- `Interface::combatScreen` décide de ce qui est à l'écran ; le dessin et `hitTest` l'utilisent tous les deux.
+- Panneaux vides cachés ; phase ennemie : le titre seul, même au survol.
+- Prévision en bas de la carte, une ligne par action, avec la même barre de PV que les fiches. Survol : les deux lignes ; cible : bouton Attaquer en plus.
+- Boutons Passer et Annuler déplacement (`confirmEndTurn`, `confirmCancelMove`). `CursorHelper::onAccept` interroge l'interface avant la carte.
+- Case, état du pokémon et aide : en debug (F1) seulement. « Dernier combat » n'est plus affiché, `LastCombat` reste rempli.

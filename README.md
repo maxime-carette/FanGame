@@ -70,17 +70,17 @@ Le détail est dans la partie « Les entrées » de [docs/architecture.html](doc
 
 ### Jouer un combat
 
-- Valider sur un de tes pokémon (ombre bleue) : il est sélectionné (panneau gauche). Bleu = déplacement, rouge = portée de l'attaque équipée.
-- Valider sur une attaque dans le panneau gauche : elle devient l'attaque équipée (utilisée aussi pour riposter).
-- Valider sur une case bleue : il s'y déplace (il peut encore attaquer). Annuler : revenir avant le déplacement.
-- Curseur sur un ennemi à portée : prévision du combat dans le panneau droit. 1re validation sur l'ennemi : il devient la cible ;
+- Valider sur un de tes pokémon (ombre bleue) : il est sélectionné (fiche à gauche). Bleu = déplacement, rouge = portée de l'attaque équipée.
+- Valider sur une attaque dans sa fiche : elle devient l'attaque équipée (utilisée aussi pour riposter).
+- Valider sur une case bleue : il s'y déplace (il peut encore attaquer). Annuler (ou bouton Annuler déplacement) : revenir avant le déplacement.
+- Curseur sur un ennemi à portée : prévision du combat en bas de la carte. 1re validation sur l'ennemi : il devient la cible ;
   2e validation (ou bouton Attaquer) : attaque. Annuler : retirer la cible.
-- Valider sur ton pokémon sélectionné : il passe son tour (grisé).
+- Bouton Passer, ou valider sur ton pokémon sélectionné : il passe son tour (grisé).
 - Quand tes pokémon ont tous joué : phase ennemie. Chaque ennemi évalue tous ses coups et joue le mieux noté (une courte pause avant de bouger et avant de frapper), puis tour suivant. Dans la grotte, deux Racaillou foncent dès le début ; Ramboum et le dernier Racaillou dorment jusqu'à ce qu'ils soient tombés. Voir « La phase ennemie » dans [docs/tour-de-jeu.html](docs/tour-de-jeu.html).
 - Tous les ennemis KO : victoire, puis bouton Continuer. Tous tes pokémon KO : défaite, puis bouton Recommencer (le combat repart dans l'état du début).
 - Curseur au bord de la zone de carte : la caméra défile.
 - Pendant un dialogue : valider affiche tout le texte, puis passe à la réplique suivante.
-- Mets une police `.ttf` ou `.otf` dans `res/font/` pour afficher le texte des panneaux.
+- Mets une police `.ttf` ou `.otf` dans `res/font/` pour afficher les textes.
 
 ## Tests
 

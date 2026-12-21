@@ -44,5 +44,7 @@ bool inputEnabled(entt::registry& registry);      // phase joueur et stage pas t
 void handleClick(entt::registry& registry, entt::entity tile);   // clic gauche sur une case
 void handleCancel(entt::registry& registry);                     // clic droit / Echap
 void confirmAttack(entt::registry& registry);                    // bouton Attaquer
+void confirmEndTurn(entt::registry& registry);                   // bouton Passer
+void confirmCancelMove(entt::registry& registry);                // bouton Annuler deplacement
 
 } // namespace pe::ActionStateHelper

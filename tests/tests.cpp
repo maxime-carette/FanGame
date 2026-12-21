@@ -10,6 +10,9 @@
 #include "pe/Database.hpp"
 #include "pe/DialogueHelper.hpp"
 #include "pe/Interface.hpp"
+#include "pe/ui/UiDraw.hpp"
+
+#include <SFML/Graphics/Text.hpp>
 #include "pe/Game.hpp"
 #include "pe/MapLoader.hpp"
 #include "pe/CameraHelper.hpp"
@@ -569,35 +572,150 @@ static void testCombat()
     pe::unloadStage(r);
 }
 
-static void testInterfaceHitTest()
+static void testInterface()
 {
-    std::cout << "Interface : zones cliquables\n";
+    std::cout << "Interface : ce qui est a l'ecran et zones cliquables\n";
+    namespace ash = pe::ActionStateHelper;
+    namespace ui = pe::Interface;
+    using Kind = ui::Hit::Kind;
     entt::registry r;
     std::vector<entt::entity> roster;
     startStage(r, roster);
     const sf::Vector2u window{1280u, 720u};
-    auto center = [](sf::FloatRect rect) {
-        return sf::Vector2i{static_cast<int>(rect.position.x + rect.size.x / 2.f),
-                            static_cast<int>(rect.position.y + rect.size.y / 2.f)};
+    auto center = [](sf::FloatRect rect) { return sf::Vector2i(rect.position + rect.size / 2.f); };
+    auto& cursor = pe::CursorHelper::get(r);
+    auto& state = r.ctx().get<pe::StageState>();
+    const auto evoli = roster[0], gobou = roster[1];
+    const auto enemy = pe::CursorHelper::pokemonOnTile(r, tileAt(r, 5, 2));
+    // Accept avec le curseur sur ce pixel ; `tile` = la case de la carte qui est dessous.
+    auto acceptOn = [&](sf::Vector2i pixel, entt::entity tile) {
+        cursor.pixel = pixel;
+        cursor.hoveredTile = tile;
+        pe::CursorHelper::onAccept(r, window);
     };
-    const auto slot1 = center(pe::Interface::moveSlotRect(window, 1));
 
-    // Rien de selectionne : rien n'est cliquable
-    CHECK(pe::Interface::hitTest(r, window, slot1).kind == pe::Interface::Hit::Kind::None);
+    // Rien : pas de fiche, pas de prevision, rien de cliquable
+    cursor.hoveredPokemon = entt::null;
+    {
+        const auto screen = ui::combatScreen(r, window);
+        CHECK(!screen.ally && !screen.enemy && !screen.prevision);
+        CHECK(ui::hitTest(r, window, {150, 280}).kind == Kind::None);
+    }
 
-    // Evoli selectionnee : ses attaques sont cliquables
+    // Survol : l'allie a gauche, l'ennemi a droite ; leurs attaques ne sont pas cliquables
+    cursor.hoveredPokemon = evoli;
+    {
+        const auto screen = ui::combatScreen(r, window);
+        CHECK(screen.ally && screen.ally->pokemon() == evoli && !screen.enemy && !screen.prevision);
+        CHECK(screen.ally->box().position.x == 0.f && !screen.ally->passButton());
+        CHECK(ui::hitTest(r, window, center(screen.ally->moveSlotRect(0))).kind == Kind::None);
+    }
+    cursor.hoveredPokemon = enemy;
+    {
+        const auto screen = ui::combatScreen(r, window);
+        CHECK(!screen.ally && screen.enemy && screen.enemy->pokemon() == enemy && !screen.prevision);
+        CHECK(screen.enemy->box().position.x == 980.f && !screen.enemy->passButton());
+        CHECK(ui::hitTest(r, window, center(screen.enemy->moveSlotRect(0))).kind == Kind::None);
+    }
+
+    // Evoli selectionnee, ennemi survole mais trop loin : deux fiches, pas de prevision
     clickCell(r, 3, 12);
-    const auto hit = pe::Interface::hitTest(r, window, slot1);
-    CHECK(hit.kind == pe::Interface::Hit::Kind::MoveSlot && hit.index == 1);
-    CHECK(pe::Interface::hitTest(r, window, center(pe::Interface::moveSlotRect(window, 3))).index == 3);
+    {
+        const auto screen = ui::combatScreen(r, window);
+        CHECK(screen.ally && screen.enemy && !screen.prevision);
+        // Ses attaques sont cliquables ; "Passer" est la, pas encore "Annuler deplacement"
+        const auto hit = ui::hitTest(r, window, center(screen.ally->moveSlotRect(1)));
+        CHECK(hit.kind == Kind::MoveSlot && hit.index == 1);
+        CHECK(ui::hitTest(r, window, center(screen.ally->moveSlotRect(3))).index == 3);
+        CHECK(screen.ally->passButton() && !screen.ally->cancelButton());
+        CHECK(ui::hitTest(r, window, center(*screen.ally->passButton())).kind == Kind::PassButton);
+        // 4 attaques + boutons : tout tient dans la fenetre, au-dessus des lignes de debug
+        const auto pass = *screen.ally->passButton();
+        CHECK(pass.position.y + pass.size.y < 720.f - 48.f);
+    }
 
-    // Bouton Attaquer : seulement avec une cible attaquable
-    const auto button = center(pe::Interface::attackButtonRect(window));
-    CHECK(pe::Interface::hitTest(r, window, button).kind == pe::Interface::Hit::Kind::None);
-    teleport(r, roster[0], 5, 3);
-    pe::RangeHelper::showRanges(r, roster[0]);
-    clickCell(r, 5, 2);
-    CHECK(pe::Interface::hitTest(r, window, button).kind == pe::Interface::Hit::Kind::AttackButton);
+    // Une autre fiche alliee survolee ne remplace pas celle du selectionne
+    cursor.hoveredPokemon = gobou;
+    CHECK(ui::combatScreen(r, window).ally->pokemon() == evoli);
+
+    // A portee et survole : prevision sans bouton, et le clic la traverse (un ennemi peut etre dessous)
+    teleport(r, evoli, 5, 3);
+    pe::RangeHelper::showRanges(r, evoli);
+    cursor.hoveredPokemon = enemy;
+    {
+        const auto screen = ui::combatScreen(r, window);
+        CHECK(screen.prevision && !screen.prevision->attackButton());
+        const auto pixel = center(screen.prevision->box());
+        CHECK(ui::hitTest(r, window, pixel).kind == Kind::None);
+        acceptOn(pixel, tileAt(r, 5, 2));
+        CHECK(ash::target(r) == enemy);
+    }
+
+    // Cible : bouton Attaquer ; a cote du bouton, le clic ne va pas a la carte
+    cursor.hoveredPokemon = entt::null;
+    {
+        const auto screen = ui::combatScreen(r, window);
+        CHECK(screen.enemy && screen.enemy->pokemon() == enemy);
+        CHECK(screen.prevision && screen.prevision->attackButton());
+        CHECK(ui::hitTest(r, window, center(*screen.prevision->attackButton())).kind == Kind::AttackButton);
+        const sf::Vector2i beside(screen.prevision->box().position + sf::Vector2f{4.f, 4.f});
+        CHECK(ui::hitTest(r, window, beside).kind == Kind::Panel);
+        acceptOn(beside, tileAt(r, 0, 0));
+        CHECK(ash::selected(r) == evoli && ash::target(r) == enemy); // sinon : deselection
+
+        // Pendant un verrou (marche, chute) : pas de prevision
+        pe::InputLock::acquire(r, gobou);
+        CHECK(!ui::combatScreen(r, window).prevision);
+        pe::InputLock::release(r, gobou);
+
+        // Phase ennemie : plus rien, meme au survol
+        state.phase = pe::Phase::Enemy;
+        cursor.hoveredPokemon = enemy;
+        const auto watching = ui::combatScreen(r, window);
+        CHECK(!watching.ally && !watching.enemy && !watching.prevision);
+        cursor.hoveredPokemon = entt::null;
+        state.phase = pe::Phase::Player;
+
+        // Attaquer : le combat a lieu, Evoli a fini
+        acceptOn(center(*screen.prevision->attackButton()), tileAt(r, 0, 0));
+        CHECK(r.ctx().get<pe::LastCombat>().valid && ash::stateOf(r, evoli) == pe::ActionState::End);
+    }
+
+    // Annuler deplacement, puis Passer
+    pe::AnimationHelper::update(r, 10.f); // une chute eventuelle est finie
+    const auto start = r.get<pe::PokemonInfo>(gobou).tile;
+    clickCell(r, 4, 13);
+    clickCell(r, 4, 11);
+    CHECK(ash::selected(r) == gobou && ash::stateOf(r, gobou) == pe::ActionState::Moved);
+    {
+        const auto screen = ui::combatScreen(r, window);
+        CHECK(screen.ally->cancelButton() && screen.ally->passButton());
+        const auto cancel = *screen.ally->cancelButton(), pass = *screen.ally->passButton();
+        CHECK(!cancel.findIntersection(pass));
+        CHECK(pass.position.x + pass.size.x <= 300.f);
+        acceptOn(center(cancel), entt::null);
+        CHECK(r.get<pe::PokemonInfo>(gobou).tile == start && ash::stateOf(r, gobou) == pe::ActionState::Idle);
+        CHECK(ash::selected(r) == gobou && !ui::combatScreen(r, window).ally->cancelButton());
+    }
+    acceptOn(center(*ui::combatScreen(r, window).ally->passButton()), entt::null);
+    CHECK(ash::stateOf(r, gobou) == pe::ActionState::End && ash::selected(r) == entt::null);
+
+    // Noms trop longs : le debut, puis "..."
+    const sf::Font* font = pe::UiDraw::uiFont(r);
+    CHECK(font != nullptr);
+    if (font) {
+        auto width = [&](const std::string& s) {
+            return sf::Text(*font, sf::String::fromUtf8(s.begin(), s.end()), 15).getLocalBounds().size.x;
+        };
+        CHECK(pe::UiDraw::fitText(font, "Flammèche", 15, 128.f) == "Flammèche");
+        const auto cut = pe::UiDraw::fitText(font, "Déflagration Ultime Suprême", 15, 128.f);
+        CHECK(cut.rfind("Déflag", 0) == 0 && cut.size() > 3 && cut.substr(cut.size() - 3) == "...");
+        CHECK(width(cut) <= 128.f);
+        // Place prevue : 4 chiffres de degats entre le nom et la precision, "999 / 999" a cote de la barre
+        CHECK(width("9999 dégâts") <= 104.f);
+        CHECK(sf::Text(*font, "999 / 999", 14).getLocalBounds().size.x <=
+              pe::UiDraw::kHpLineWidth - 28.f - pe::UiDraw::kHpBarWidth - 4.f);
+    }
     pe::unloadStage(r);
 }
 
@@ -2044,7 +2162,7 @@ int main()
         testStage(tmp);
         testActions();
         testCombat();
-        testInterfaceHitTest();
+        testInterface();
         testPortraits();
         testAnimations();
         testMovement();

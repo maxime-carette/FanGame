@@ -311,4 +311,20 @@ void confirmAttack(entt::registry& registry)
     }
 }
 
+void confirmEndTurn(entt::registry& registry)
+{
+    const entt::entity current = selected(registry);
+    if (inputEnabled(registry) && current != entt::null) {
+        endTurn(registry, current);
+    }
+}
+
+void confirmCancelMove(entt::registry& registry)
+{
+    const entt::entity current = selected(registry);
+    if (inputEnabled(registry) && current != entt::null) {
+        cancelMove(registry, current);
+    }
+}
+
 } // namespace pe::ActionStateHelper

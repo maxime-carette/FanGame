@@ -35,7 +35,7 @@ entt::entity hoveredTile(entt::registry& registry);
 entt::entity hoveredPokemon(entt::registry& registry);
 entt::entity pokemonOnTile(entt::registry& registry, entt::entity tile);
 
-// Accept en combat : sur un panneau -> Interface::hitTest ; sur la carte -> ActionStateHelper::handleClick.
+// Accept en combat : l'interface d'abord (Interface::hitTest), sinon la carte (ActionStateHelper::handleClick).
 void onAccept(entt::registry& registry, sf::Vector2u windowSize);
 
 } // namespace pe::CursorHelper
