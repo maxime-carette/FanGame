@@ -14,7 +14,7 @@ Règle de code : les helpers (`RangeHelper`, `CameraHelper`, `MouseHelper`) et l
 ```
 CMakeLists.txt                 // FetchContent : SFML 3.0.x, EnTT v3.14, nlohmann/json v3.11, pugixml v1.14 ; copie res/ en post-build
 include/pe/
-  components/MapComponents.hpp     // MapInfo, TileInfo, TileRange
+  components/MapComponents.hpp     // MapInfo, TileInfo, TileRange, TileHoverRange (survol)
   components/PokemonComponents.hpp // PokemonInfo, PokemonStats, PokemonSprite, PokemonMovePool, Playable
   components/MoveComponents.hpp    // MoveInfo
   components/CameraComponents.hpp  // CameraInfo

@@ -15,6 +15,16 @@ namespace pe::RangeHelper {
 void showRanges(entt::registry& registry, entt::entity pokemon);
 void clearRanges(entt::registry& registry);
 
+// Survol : pose les TileHoverRange du pokemon, toujours calcules comme en Idle
+// (deplacement + portee complete), quel que soit son etat ou son camp. Retient le pokemon dans HoverRange.
+void showHoverRanges(entt::registry& registry, entt::entity pokemon);
+void clearHoverRanges(entt::registry& registry);              // retire tout, HoverRange::shown = null
+entt::entity hoverShown(entt::registry& registry);           // le pokemon affiche (entt::null = aucun)
+
+// A chaque image en combat : affiche la portee du pokemon sous le curseur. Rien pendant un verrou,
+// la phase ennemie, ou sur le pokemon selectionne (sa portee est deja affichee).
+void updateHover(entt::registry& registry);
+
 // BFS 4 directions limite aux points de mouvement. Inclut la case de depart.
 // Murs/eau et ennemis bloquent ; un allie se traverse mais on ne peut pas s'y arreter.
 std::vector<entt::entity> reachableTiles(entt::registry& registry, entt::entity pokemon);

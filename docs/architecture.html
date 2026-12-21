@@ -263,6 +263,9 @@ terrain
 };
 <span class="k">struct</span> <span class="t">TileRange</span> {                    <span class="c">// posé / retiré à la volée : case surlignée</span>
     <span class="k">enum class</span> Kind { Move, Attack } kind;   <span class="c">// bleu ou rouge</span>
+};
+<span class="k">struct</span> <span class="t">TileHoverRange</span> {               <span class="c">// pareil pour le pokémon survolé : dessin seulement, plus transparent</span>
+    TileRange::Kind kind;
 };</pre>
 
   <h3>Les entités au début du stage de test</h3>

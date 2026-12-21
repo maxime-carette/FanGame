@@ -114,6 +114,13 @@ void drawTileRanges(entt::registry& registry, sf::RenderTarget& target)
         return;
     }
     const float ts = static_cast<float>(map->tileSize);
+    // Survol d'abord, environ 40 % de l'opacite de la selection ; la selection par-dessus.
+    for (auto [entity, tile, range] : registry.view<TileInfo, TileHoverRange>().each()) {
+        const bool move = range.kind == TileRange::Kind::Move;
+        const sf::Color fill = move ? sf::Color(40, 110, 255, 45) : sf::Color(255, 50, 50, 45);
+        const sf::Color outline = move ? sf::Color(150, 200, 255, 65) : sf::Color(255, 160, 160, 65);
+        drawTileRect(target, tileOrigin(tile, map->tileSize), ts, 0.f, fill, outline, 1.f);
+    }
     for (auto [entity, tile, range] : registry.view<TileInfo, TileRange>().each()) {
         const bool move = range.kind == TileRange::Kind::Move;
         const sf::Color fill = move ? sf::Color(40, 110, 255, 110) : sf::Color(255, 50, 50, 110);

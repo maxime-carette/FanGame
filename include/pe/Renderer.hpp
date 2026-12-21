@@ -11,7 +11,7 @@ namespace pe::Renderer {
 
 void drawBackground(entt::registry& registry, sf::RenderTarget& target);   // fond (ou repli colore)
 void drawBonusMarkers(entt::registry& registry, sf::RenderTarget& target); // cases bonus
-void drawTileRanges(entt::registry& registry, sf::RenderTarget& target);   // bleu / rouge
+void drawTileRanges(entt::registry& registry, sf::RenderTarget& target);   // bleu / rouge (survol transparent, puis selection)
 void drawPathPreview(entt::registry& registry, sf::RenderTarget& target);  // fleche du chemin (PathPreview)
 void drawTileFrames(entt::registry& registry, sf::RenderTarget& target);   // cadres : case survolee, selection, cible
 // Un pokemon : position, image de son Animator, ombre de camp, grise s il a joue.

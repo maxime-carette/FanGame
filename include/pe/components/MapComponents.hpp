@@ -37,4 +37,16 @@ struct TileRange {
     Kind kind = Kind::Move;
 };
 
+// Meme idee pour le pokemon survole (RangeHelper::showHoverRanges) : uniquement pour le dessin,
+// plus transparent. Les regles (deplacement, fleche) ne regardent jamais ce composant.
+struct TileHoverRange {
+    TileRange::Kind kind = TileRange::Kind::Move;
+};
+
+// Dans le ctx : le pokemon dont la portee de survol est affichee (entt::null = aucun).
+// On ne recalcule que quand il change.
+struct HoverRange {
+    entt::entity shown = entt::null;
+};
+
 } // namespace pe

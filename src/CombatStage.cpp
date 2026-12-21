@@ -204,6 +204,7 @@ void update(entt::registry& registry, sf::RenderWindow& window, float dt)
     CursorHelper::refresh(registry, window.getSize());
     MovementHelper::updatePreview(registry); // fleche vers la case survolee
     checkConditions(registry);
+    RangeHelper::updateHover(registry);      // portee transparente du pokemon survole
 }
 
 void renderUnderPokemons(entt::registry& registry, sf::RenderTarget& target)
@@ -222,6 +223,7 @@ void renderOverPokemons(entt::registry& registry, sf::RenderTarget& target)
 void unload(entt::registry& registry)
 {
     RangeHelper::clearRanges(registry);
+    RangeHelper::clearHoverRanges(registry);
     // Nos pokemon KO reviennent avec tous leurs PV apres le stage.
     for (auto [entity, stats] : registry.view<PokemonStats, Fainted>().each()) {
         stats.hp = stats.maxHp;

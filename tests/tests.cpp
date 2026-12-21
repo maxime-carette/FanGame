@@ -918,6 +918,118 @@ static void testMovement()
     pe::unloadStage(r2);
 }
 
+// Portee au survol : composant a part, calcule comme Idle, jamais utilise par les regles.
+static void testHoverRanges()
+{
+    std::cout << "Portee au survol\n";
+    namespace ash = pe::ActionStateHelper;
+    namespace rh = pe::RangeHelper;
+    entt::registry r;
+    std::vector<entt::entity> roster;
+    startStage(r, roster);
+    const auto gobou = roster[1], ouisti = roster[2];
+    auto& mouse = pe::CursorHelper::get(r);
+    entt::entity enemy = entt::null;
+    for (auto [e, info] : r.view<pe::PokemonInfo>().each()) {
+        if (!r.all_of<pe::Playable>(e) && info.tile != entt::null) {
+            enemy = e;
+        }
+    }
+    CHECK(enemy != entt::null);
+
+    const auto countHover = [&r](pe::TileRange::Kind kind) {
+        int n = 0;
+        for (auto [e, range] : r.view<pe::TileHoverRange>().each()) {
+            n += range.kind == kind ? 1 : 0;
+        }
+        return n;
+    };
+
+    // Rien survole : rien d'affiche
+    rh::updateHover(r);
+    CHECK(r.view<pe::TileHoverRange>().empty() && rh::hoverShown(r) == entt::null);
+
+    // Un ennemi (sans machine a etats) : calcule comme Idle, bleu + rouge
+    mouse.hoveredPokemon = enemy;
+    rh::updateHover(r);
+    CHECK(rh::hoverShown(r) == enemy);
+    CHECK(countHover(pe::TileRange::Kind::Move) == static_cast<int>(rh::reachableTiles(r, enemy).size()));
+    CHECK(countHover(pe::TileRange::Kind::Attack) > 0);
+    CHECK(r.view<pe::TileRange>().empty());                       // la selection n'est pas touchee
+
+    // Pas de recalcul tant que le pokemon survole ne change pas
+    const auto someTile = r.view<pe::TileHoverRange>().front();
+    r.remove<pe::TileHoverRange>(someTile);
+    rh::updateHover(r);
+    CHECK(!r.all_of<pe::TileHoverRange>(someTile));
+
+    // Une case bleue de survol ne permet pas de se deplacer
+    ash::handleClick(r, r.get<pe::PokemonInfo>(gobou).tile);
+    CHECK(ash::selected(r) == gobou);
+    entt::entity hoverOnly = entt::null;
+    for (auto [e, range] : r.view<pe::TileHoverRange>().each()) {
+        if (range.kind == pe::TileRange::Kind::Move && !r.all_of<pe::TileRange>(e)
+            && pe::CursorHelper::pokemonOnTile(r, e) == entt::null) {
+            hoverOnly = e;
+        }
+    }
+    if (hoverOnly != entt::null) {
+        ash::handleClick(r, hoverOnly);
+        CHECK(!r.all_of<pe::Walking>(gobou));
+    }
+
+    // Pendant une selection : le survol d'un autre pokemon reste, superpose
+    ash::deselect(r);
+    ash::handleClick(r, r.get<pe::PokemonInfo>(gobou).tile);
+    mouse.hoveredPokemon = ouisti;
+    rh::updateHover(r);
+    CHECK(rh::hoverShown(r) == ouisti && !r.view<pe::TileRange>().empty());
+    CHECK(countHover(pe::TileRange::Kind::Move) == static_cast<int>(rh::reachableTiles(r, ouisti).size()));
+
+    // ... mais pas celui du pokemon selectionne
+    mouse.hoveredPokemon = gobou;
+    rh::updateHover(r);
+    CHECK(r.view<pe::TileHoverRange>().empty() && rh::hoverShown(r) == entt::null);
+
+    // Un allie qui a deja bouge : toujours sa zone complete
+    ash::deselect(r);
+    ash::handleClick(r, r.get<pe::PokemonInfo>(ouisti).tile);
+    const auto origin = r.get<pe::PokemonInfo>(ouisti).tile;
+    const auto target = rh::reachableTiles(r, ouisti).back();
+    ash::handleClick(r, target);
+    if (target != origin) {
+        // Pendant la marche (verrou) : rien
+        mouse.hoveredPokemon = gobou;
+        rh::updateHover(r);
+        CHECK(r.view<pe::TileHoverRange>().empty());
+        pe::MovementHelper::update(r, 5.f);
+        pe::CombatStage::consumeArrivals(r);
+    }
+    ash::deselect(r);
+    mouse.hoveredPokemon = ouisti;
+    rh::updateHover(r);
+    CHECK(rh::hoverShown(r) == ouisti);
+    CHECK(countHover(pe::TileRange::Kind::Move) == static_cast<int>(rh::reachableTiles(r, ouisti).size()));
+
+    // Plus rien sous le curseur : efface
+    mouse.hoveredPokemon = entt::null;
+    rh::updateHover(r);
+    CHECK(r.view<pe::TileHoverRange>().empty());
+
+    // Phase ennemie : rien
+    mouse.hoveredPokemon = enemy;
+    r.ctx().get<pe::StageState>().phase = pe::Phase::Enemy;
+    rh::updateHover(r);
+    CHECK(r.view<pe::TileHoverRange>().empty());
+    r.ctx().get<pe::StageState>().phase = pe::Phase::Player;
+
+    // La fin du stage efface tout
+    rh::updateHover(r);
+    CHECK(!r.view<pe::TileHoverRange>().empty());
+    pe::unloadStage(r);
+    CHECK(r.view<pe::TileHoverRange>().empty() && rh::hoverShown(r) == entt::null);
+}
+
 // Une image de la boucle commune + la partie cinematique (sans fenetre).
 static void cinematicFrame(entt::registry& r, float dt)
 {
@@ -1936,6 +2048,7 @@ int main()
         testPortraits();
         testAnimations();
         testMovement();
+        testHoverRanges();
         testStages(tmp);
         testDialogues(tmp);
         testInputs();

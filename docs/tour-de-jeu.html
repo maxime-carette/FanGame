@@ -127,6 +127,19 @@
         se traverse mais on ne peut pas s'y arrêter.</p>
       <p>Le rouge utilise la portée de <b>l'attaque équipée</b> (distance en cases, sans diagonale) : changer d'attaque
         dans le panneau change le rouge.</p>
+      <h3 id="survol">Au survol : les mêmes couleurs, plus transparentes</h3>
+      <p>Passer le curseur sur un pokémon montre sa zone en bleu et rouge très transparents. C'est un composant à part,
+        <code>TileHoverRange</code>, posé par <code>RangeHelper::showHoverRanges</code> : il ne sert qu'au dessin, et les
+        règles (déplacement, flèche) ne regardent que <code>TileRange</code>. Une case peut porter les deux ; le survol est
+        dessiné d'abord, la sélection par-dessus.</p>
+      <ul>
+        <li>Toujours calculé <b>comme en Idle</b> (déplacement + portée complète), quel que soit l'état ou le camp : sur un
+          ennemi, on voit jusqu'où il peut frapper au prochain tour.</li>
+        <li>Affiché aussi pendant une sélection, pour un <b>autre</b> pokémon ; rien sur le pokémon sélectionné.</li>
+        <li>Effacé pendant un verrou (marche, attaque) et pendant la phase ennemie.</li>
+        <li><code>RangeHelper::updateHover</code>, appelé à chaque image par <code>CombatStage::update</code>, ne recalcule
+          que quand le pokémon survolé change (retenu dans le ctx <code>HoverRange{shown}</code>).</li>
+      </ul>
     </div>
     <figure>
       <img src="apercu_animations.png" alt="Gobou sélectionné : cases bleues et rouges">

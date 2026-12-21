@@ -1,7 +1,10 @@
 #include "pe/RangeHelper.hpp"
 
 #include "pe/AttackHelper.hpp"
+#include "pe/CursorHelper.hpp"
+#include "pe/InputLock.hpp"
 #include "pe/components/ActionComponents.hpp"
+#include "pe/components/StageComponents.hpp"
 #include "pe/components/MapComponents.hpp"
 #include "pe/components/MoveComponents.hpp"
 #include "pe/components/PokemonComponents.hpp"
@@ -318,6 +321,54 @@ void showRanges(entt::registry& registry, entt::entity pokemon)
     }
     case ActionState::End:
         break;
+    }
+}
+
+void clearHoverRanges(entt::registry& registry)
+{
+    registry.clear<TileHoverRange>();
+    registry.ctx().insert_or_assign(HoverRange{});
+}
+
+entt::entity hoverShown(entt::registry& registry)
+{
+    const auto* hover = registry.ctx().find<HoverRange>();
+    return hover ? hover->shown : entt::null;
+}
+
+void showHoverRanges(entt::registry& registry, entt::entity pokemon)
+{
+    clearHoverRanges(registry);
+    if (!registry.valid(pokemon) || !registry.all_of<PokemonInfo>(pokemon)
+        || registry.get<PokemonInfo>(pokemon).tile == entt::null) {
+        return;
+    }
+    // Toujours comme en Idle : jusqu'ou il peut aller et frapper au prochain tour.
+    const auto moveTiles = reachableTiles(registry, pokemon);
+    for (const auto tile : moveTiles) {
+        registry.emplace<TileHoverRange>(tile, TileRange::Kind::Move);
+    }
+    for (const auto tile : attackTiles(registry, pokemon, moveTiles, AttackHelper::equippedMove(registry, pokemon))) {
+        registry.emplace<TileHoverRange>(tile, TileRange::Kind::Attack);
+    }
+    registry.ctx().get<HoverRange>().shown = pokemon;
+}
+
+void updateHover(entt::registry& registry)
+{
+    entt::entity wanted = CursorHelper::hoveredPokemon(registry);
+    const auto* state = registry.ctx().find<StageState>();
+    if (InputLock::isLocked(registry) || (state && state->phase != Phase::Player)
+        || (wanted != entt::null && registry.all_of<Selected>(wanted))) {
+        wanted = entt::null;
+    }
+    if (wanted == hoverShown(registry)) {
+        return; // rien n'a change : on ne recalcule pas
+    }
+    if (wanted == entt::null) {
+        clearHoverRanges(registry);
+    } else {
+        showHoverRanges(registry, wanted);
     }
 }
 
