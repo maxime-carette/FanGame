@@ -48,6 +48,11 @@ void moveTo(entt::registry& registry, sf::Vector2u windowSize, sf::Vector2i pixe
 
 void refresh(entt::registry& registry, sf::Vector2u windowSize)
 {
+    // La camera bouge toute seule : les cases defilent sous le curseur, on ne survole rien.
+    if (CameraHelper::isMoving(registry)) {
+        clearHover(registry);
+        return;
+    }
     auto& c = get(registry);
     const auto cell = pixelToCell(registry, windowSize, c.pixel);
     c.hoveredTile = cell ? RangeHelper::tileAt(registry, *cell) : entt::null;

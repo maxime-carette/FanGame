@@ -68,6 +68,7 @@ add_library(pe_core STATIC
     src/CinematicStage.cpp
     src/CombatStage.cpp
     src/CameraHelper.cpp
+    src/CombatCamera.cpp
     src/Database.cpp
     src/EnemyTurn.cpp
     src/DialogueHelper.cpp

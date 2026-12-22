@@ -22,7 +22,7 @@ struct ScriptActor {
 struct Hidden {};
 
 // Une commande du script, lue dans map.json.
-enum class ScriptOp { Wait, WaitAll, Walk, Face, Anim, Expression, Show, Hide, FadeIn, FadeOut, Say, Shake, Prop, MoveProp, RemoveProp, FadeProp };
+enum class ScriptOp { Wait, WaitAll, Walk, Face, Anim, Expression, Show, Hide, FadeIn, FadeOut, Say, Shake, Prop, MoveProp, RemoveProp, FadeProp, Camera, CameraFollow };
 
 struct ScriptCommand {
     ScriptOp op = ScriptOp::Wait;
@@ -42,6 +42,8 @@ struct ScriptCommand {
     sf::Vector2f target;                    // prop, moveProp : position d'arrivee (pixels du calque)
     bool moves = false;                     // prop : apparait puis se deplace de from a target
     PropEasing easing = PropEasing::Linear; // prop, moveProp
+    std::vector<entt::entity> subjects;     // camera : qui cadrer (vide : aller au point target)
+    float zoom = 0.f;                       // camera : 0 = garder le zoom actuel
     float alpha = 1.f;                      // prop : opacite de depart ; fadeProp : opacite d'arrivee
     bool wait = true;                       // le script attend la fin de cette commande
 };

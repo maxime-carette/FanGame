@@ -113,6 +113,7 @@ void update(entt::registry& registry, sf::RenderWindow& window, float dt)
 {
     // Commun : les systemes qui font avancer les composants poses par le combat ou par le script.
     MovementHelper::update(registry, dt);  // marches (Walking) ; a l'arrivee : WalkFinished
+    CameraHelper::update(registry, window.getSize(), dt); // plan en cours (CameraPath) ou suivi
     AnimationHelper::update(registry, dt); // images des Animator, fin des chutes
     FadeHelper::update(registry, dt);      // fondu de l'ecran
     ShakeHelper::update(registry, dt);     // tremblement de la carte
@@ -121,7 +122,7 @@ void update(entt::registry& registry, sf::RenderWindow& window, float dt)
 
     switch (currentType(registry)) {
     case StageType::Combat:
-        CombatStage::update(registry, window, dt);
+        CombatStage::update(registry, window.getSize(), window.hasFocus(), dt);
         break;
     case StageType::Cinematic:
         CinematicStage::update(registry, dt);
@@ -269,6 +270,7 @@ void loadStage(entt::registry& registry, const std::vector<entt::entity>& roster
         takeRosterSnapshot(registry);
         loadMap(registry, json, dir);
         loadMapProps(registry, json);
+        CameraHelper::createCamera(registry); // avant le type : l'ouverture d'un combat y range ses plans
         switch (state.type) {
         case StageType::Combat:
             CombatStage::load(registry, roster, json);
@@ -285,11 +287,11 @@ void loadStage(entt::registry& registry, const std::vector<entt::entity>& roster
         throw std::runtime_error(mapJson.string() + " : " + e.what());
     }
 
-    CameraHelper::createCamera(registry);
     CursorHelper::clearHover(registry);
     FadeHelper::reset(registry);
     ShakeHelper::reset(registry);
     state.quit = false;
+    state.skipOpening = false; // ne vaut que pour ce chargement
     state.running = true;
 }
 
@@ -385,6 +387,7 @@ StageChoice runStage(entt::registry& registry, sf::RenderWindow& window, InputMa
     unloadStage(registry);
     if (choice == StageChoice::Retry) {
         restoreRosterSnapshot(registry); // on recommence dans l'etat du debut du stage
+        registry.ctx().get<StageState>().skipOpening = true; // il a deja vu l'ouverture
     }
     return choice;
 }

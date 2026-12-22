@@ -2,6 +2,7 @@
 #include "pe/ActionStateHelper.hpp"
 #include "pe/AnimationHelper.hpp"
 #include "pe/InputLock.hpp"
+#include "pe/Layout.hpp"
 #include "pe/AttackHelper.hpp"
 #include "pe/CinematicStage.hpp"
 #include "pe/CombatRules.hpp"
@@ -16,6 +17,7 @@
 #include "pe/Game.hpp"
 #include "pe/MapLoader.hpp"
 #include "pe/CameraHelper.hpp"
+#include "pe/CameraRules.hpp"
 #include "pe/CursorHelper.hpp"
 #include "pe/InputManager.hpp"
 #include "pe/MovementHelper.hpp"
@@ -1259,6 +1261,7 @@ static void testStages(const fs::path& tmp)
         entt::registry r;
         pe::initData(r);
         const auto roster = pe::createNewGame(r);
+        r.ctx().get<pe::StageState>().skipOpening = true; // testee dans testCamera
         pe::loadStage(r, roster, "res/stage/01/map.json");
         CHECK(r.ctx().get<pe::StageState>().type == pe::StageType::Combat);
         CHECK(r.ctx().get<pe::CombatConditions>().victory == pe::VictoryRule::DefeatAll);
@@ -1853,9 +1856,9 @@ static void testEnemyAi(const fs::path& tmp)
     teleport(r, roster[2], 6, 12);       // Ouisticram, sous le second
     r.get<pe::PokemonStats>(roster[2]).hp = 1;
     pe::PhaseHelper::startEnemyPhase(r);
-    const auto enemies = ai::enemiesOnMap(r);
+    const auto second = pe::CursorHelper::pokemonOnTile(r, tileAt(r, 6, 10));
     const auto first = sc::best(r);
-    CHECK(first && first->unit == enemies[1] && first->target == roster[2]);
+    CHECK(first && first->unit == second && first->target == roster[2]);
     pe::unloadStage(r);
     r.get<pe::PokemonStats>(roster[2]).hp = r.get<pe::PokemonStats>(roster[2]).maxHp;
 
@@ -1880,6 +1883,7 @@ static void testEnemyAi(const fs::path& tmp)
         pe::initData(g);
         g.ctx().get<pe::CombatRng>().engine.seed(7);
         const auto team = pe::createNewGame(g);
+        g.ctx().get<pe::StageState>().skipOpening = true; // testee dans testCamera
         pe::loadStage(g, team, "res/stage/01/map.json");
         auto& state = g.ctx().get<pe::StageState>();
         const auto foes = ai::enemiesOnMap(g);
@@ -1897,7 +1901,7 @@ static void testEnemyAi(const fs::path& tmp)
         combatFrame(g, 0.f);                                             // -> phase ennemie
         CHECK(state.phase == pe::Phase::Enemy);
 
-        // Pendant la phase ennemie : Accept du joueur ne fait rien, Zoom marche
+        // Pendant la phase ennemie : Accept et Zoom du joueur ne font rien
         const sf::Vector2u win{1280u, 720u};
         pe::InputEvent move;
         move.type = pe::InputEvent::Type::CursorMove;
@@ -1912,7 +1916,7 @@ static void testEnemyAi(const fs::path& tmp)
         zoom.type = pe::InputEvent::Type::Zoom;
         zoom.zoom = 1.f;
         pe::handleInputEvent(g, win, zoom);
-        CHECK(g.get<pe::CameraInfo>(g.view<pe::CameraInfo>().front()).zoom > zoomBefore);
+        CHECK(g.get<pe::CameraInfo>(g.view<pe::CameraInfo>().front()).zoom == zoomBefore);
 
         const int frames = playEnemyPhase(g);
         CHECK(frames < 5000);                                            // la phase se termine
@@ -2147,6 +2151,351 @@ static void testPropsAndShake(const fs::path& tmp)
     }
 }
 
+// Une image complete d'un combat, comme Game.cpp, sans fenetre.
+static void fullFrame(entt::registry& r, sf::Vector2u window, float dt = 1.f / 60.f)
+{
+    pe::MovementHelper::update(r, dt);
+    pe::CameraHelper::update(r, window, dt);
+    pe::AnimationHelper::update(r, dt);
+    pe::CombatStage::update(r, window, true, dt);
+}
+
+static void settle(entt::registry& r, sf::Vector2u window)
+{
+    fullFrame(r, window);
+    for (int i = 0; i < 2000 && pe::InputLock::isLocked(r); ++i) {
+        fullFrame(r, window);
+    }
+    CHECK(!pe::InputLock::isLocked(r));
+}
+
+static void testCamera(const fs::path& tmp)
+{
+    std::cout << "Camera\n";
+    namespace cam = pe::CameraHelper;
+    namespace ash = pe::ActionStateHelper;
+    using Type = pe::InputEvent::Type;
+    const sf::Vector2u win{1280u, 720u};
+    const sf::FloatRect usable = pe::Layout::usableArea(win);
+    CHECK(usable.position == sf::Vector2f(300.f, 50.f) && usable.size == sf::Vector2f(680.f, 556.f));
+    const sf::Vector2i middle(usable.position + usable.size / 2.f);
+
+    entt::registry r;
+    std::vector<entt::entity> roster;
+    startStage(r, roster);
+    auto info = [](entt::registry& reg) -> pe::CameraInfo& { return reg.get<pe::CameraInfo>(cam::camera(reg)); };
+    auto cursorAt = [&](sf::Vector2i pixel) { pe::CursorHelper::moveTo(r, win, pixel); };
+    auto send = [&](entt::registry& reg, Type type, float zoom = 0.f) {
+        pe::InputEvent e;
+        e.type = type;
+        e.zoom = zoom;
+        pe::handleInputEvent(reg, win, e);
+    };
+    auto corner = [](entt::registry& reg, sf::Vector2u w, sf::Vector2f world) {
+        return sf::Vector2f(cam::worldToPixel(reg, w, world));
+    };
+
+    // --- Depart : pas d'ouverture ici, on est tout de suite sur les allies, au zoom de combat ------
+    CHECK(info(r).zoom == pe::CameraRules::kCombatZoom && !cam::isMoving(r) && !pe::InputLock::isLocked(r));
+    for (const auto ally : roster) {
+        CHECK(cam::isVisible(r, win, cam::pokemonArea(r, ally)));
+    }
+
+    // --- Bords : premiere et derniere rangees hors de l'interface, a tous les zooms -----------------
+    auto checkEdges = [&](entt::registry& reg, sf::Vector2f map) {
+        for (const float zoom : {1.f, 2.f, 2.5f, 4.f}) {
+            info(reg).zoom = zoom;
+            info(reg).center = {0.f, -9999.f};
+            const float top = corner(reg, win, {0.f, 0.f}).y;
+            info(reg).center = {0.f, 9999.f};
+            const float bottom = corner(reg, win, map).y;
+            CHECK(top >= 49.f && bottom <= 607.f);                 // rien sous le bandeau ni la prevision
+            if (map.y * zoom >= usable.size.y) {
+                CHECK(top <= 51.f && bottom >= 605.f);             // et pas plus de noir que ca
+            }
+        }
+    };
+    checkEdges(r, {240.f, 360.f});
+    {   // Grande carte : le terrain du stage 02
+        entt::registry big;
+        big.ctx().emplace<pe::StageState>();
+        pe::MapLoader::createMap(big, pe::MapLoader::readPmdmap("res/stage/02/background.pmdmap"), 24, {});
+        cam::createCamera(big);
+        checkEdges(big, {720.f, 480.f});
+    }
+
+    // --- Defilement par les bords --------------------------------------------------------------------
+    info(r).zoom = 2.5f;
+    info(r).center = {120.f, 180.f};
+    cursorAt({640, 5});
+    fullFrame(r, win, 0.1f);
+    CHECK(info(r).center.y == 180.f);                              // on ne fait peut-etre que passer
+    fullFrame(r, win, 0.1f);
+    CHECK(std::abs(info(r).center.y - (180.f - 800.f / 2.5f * 0.1f)) < 0.01f);
+    cursorAt(middle);
+    fullFrame(r, win);
+    CHECK(info(r).edgeTime == 0.f);
+
+    // --- Selection : deja visible, la camera ne bouge pas ; sinon, tout ce qu'il peut toucher ----------
+    const auto evoli = roster[0], gobou = roster[1];
+    info(r).center = {120.f, 9999.f};
+    fullFrame(r, win);
+    teleport(r, evoli, 4, 9);
+    const auto before = info(r).center;
+    ash::select(r, evoli);
+    fullFrame(r, win);
+    CHECK(!cam::isMoving(r) && info(r).center == before);
+    ash::deselect(r);
+    teleport(r, evoli, 4, 4);
+    fullFrame(r, win);
+    ash::select(r, evoli);
+    fullFrame(r, win);
+    CHECK(cam::isMoving(r) && pe::InputLock::isLocked(r));
+    CHECK(pe::CursorHelper::hoveredTile(r) == entt::null);         // pas de survol pendant le mouvement
+    const float zoomLocked = info(r).zoom;
+    send(r, Type::Zoom, 1.f);
+    CHECK(info(r).zoom == zoomLocked);                             // ni de zoom
+    settle(r, win);
+    for (const auto& tile : {sf::Vector2i{4, 2}, {4, 6}, {2, 4}, {6, 4}}) {
+        CHECK(cam::isVisible(r, win, cam::tileArea(r, tileAt(r, tile.x, tile.y))));
+    }
+    // Ensuite le joueur defile librement, meme avec un allie selectionne
+    info(r).center.y = 9999.f;
+    settle(r, win);
+    CHECK(!cam::isVisible(r, win, cam::pokemonArea(r, evoli)));
+
+    // --- Marche, puis annulation : la case d'arrivee, puis celle de depart ------------------------------
+    ash::deselect(r);
+    teleport(r, evoli, 4, 12);
+    fullFrame(r, win);
+    ash::select(r, evoli);
+    settle(r, win);
+    info(r).zoom = 4.f;                                            // 6 rangees visibles
+    info(r).center.y = 9999.f;
+    fullFrame(r, win);
+    const auto low = info(r).center;
+    entt::entity far = entt::null;
+    for (const auto tile : pe::RangeHelper::reachableTiles(r, evoli)) {
+        if (pe::CursorHelper::pokemonOnTile(r, tile) == entt::null &&
+            (far == entt::null || r.get<pe::TileInfo>(tile).pos.y < r.get<pe::TileInfo>(far).pos.y)) {
+            far = tile;
+        }
+    }
+    CHECK(!cam::isVisible(r, win, cam::tileArea(r, far, 1)));
+    CHECK(ash::moveTo(r, evoli, far));
+    settle(r, win);
+    CHECK(ash::stateOf(r, evoli) == pe::ActionState::Moved && info(r).center != low);
+    CHECK(cam::isVisible(r, win, cam::tileArea(r, far, 1)));
+    info(r).center.y = 0.f;                                        // le joueur regarde ailleurs
+    fullFrame(r, win);
+    CHECK(!cam::isVisible(r, win, cam::tileArea(r, tileAt(r, 4, 12))));
+    CHECK(ash::cancelMove(r, evoli));
+    settle(r, win);
+    CHECK(cam::isVisible(r, win, cam::tileArea(r, tileAt(r, 4, 12))));
+    ash::deselect(r);
+
+    // --- Cibler ne bouge pas la vue : deux validations au meme pixel attaquent le meme ennemi -----------
+    const auto foe = pe::CursorHelper::pokemonOnTile(r, tileAt(r, 5, 2));
+    teleport(r, evoli, 4, 6);
+    teleport(r, foe, 4, 5);
+    info(r).zoom = 2.5f;
+    ash::select(r, evoli);
+    settle(r, win);
+    const auto aim = info(r).center;
+    cursorAt(pe::CursorHelper::cellToPixel(r, win, {4, 5}));
+    send(r, Type::Accept);
+    fullFrame(r, win);
+    CHECK(ash::target(r) == foe && info(r).center == aim);
+
+    // Sur le bouton Attaquer, colle au bord du bas : pas de defilement
+    const auto button = pe::Interface::combatScreen(r, win).prevision->attackButton();
+    cursorAt({640, 702});
+    CHECK(button && button->contains({640.f, 702.f}));
+    fullFrame(r, win, 0.2f);
+    fullFrame(r, win, 0.2f);
+    CHECK(info(r).center == aim);
+
+    cursorAt(pe::CursorHelper::cellToPixel(r, win, {4, 5}));
+    send(r, Type::Accept);
+    CHECK(ash::stateOf(r, evoli) == pe::ActionState::End && r.ctx().get<pe::LastCombat>().valid);
+    settle(r, win);
+
+    // --- Les helpers : plans enchaines, dezoom si ca ne tient pas, suivi --------------------------------
+    info(r).zoom = 4.f;
+    cam::frame(r, {gobou, pe::CursorHelper::pokemonOnTile(r, tileAt(r, 2, 2))}, 4.f, 0.5f);
+    cam::moveTo(r, {120.f, 180.f}, 3.f, 0.5f);
+    CHECK(pe::InputLock::isLocked(r));
+    cam::update(r, win, 0.25f);
+    CHECK(info(r).zoom < 4.f && info(r).zoom > 1.f);               // en chemin
+    cam::update(r, win, 0.3f);
+    CHECK(info(r).zoom < 2.5f && cam::isMoving(r));                // les deux pokemon tiennent
+    CHECK(cam::isVisible(r, win, cam::pokemonArea(r, gobou)));
+    CHECK(cam::isVisible(r, win, cam::tileArea(r, tileAt(r, 2, 2))));
+    cam::update(r, win, 0.6f);
+    CHECK(!cam::isMoving(r) && !pe::InputLock::isLocked(r));
+    CHECK(info(r).zoom == 3.f && std::abs(info(r).center.y - 180.f) < 0.01f);
+
+    // Quitter le stage pendant un mouvement ne laisse pas de verrou
+    cam::moveTo(r, {0.f, 0.f}, 2.f, 5.f);
+    pe::unloadStage(r);
+    CHECK(!pe::InputLock::isLocked(r) && !cam::isMoving(r) && cam::camera(r) == entt::null);
+
+    // --- L'ouverture ----------------------------------------------------------------------------------------
+    auto json = pe::StageCommon::readJson("res/stage/01/map.json");
+    json["background"] = fs::absolute("res/stage/01/background.png").generic_string();
+    json["terrain"] = fs::absolute("res/stage/01/background.pmdmap").generic_string();
+    auto load = [&](entt::registry& g, const std::vector<entt::entity>& team, const nlohmann::json& opening) {
+        json["opening"] = opening;
+        writeFile(tmp / "opening.json", json.dump());
+        pe::loadStage(g, team, tmp / "opening.json");
+    };
+    entt::registry g;
+    pe::initData(g);
+    const auto team = pe::createNewGame(g);
+    load(g, team, {{1}, {0}});
+    {
+        const auto ramboum = pe::CursorHelper::pokemonOnTile(g, tileAt(g, 5, 1));
+        const auto rac = pe::CursorHelper::pokemonOnTile(g, tileAt(g, 3, 2));
+        fullFrame(g, win);
+        const auto& path = g.get<pe::CameraPath>(cam::camera(g));
+        CHECK(path.shots.size() == 3);                              // 2 arrets + les allies
+        CHECK(path.shots[0].area == cam::pokemonArea(g, rac));
+        CHECK(path.shots[1].area == cam::pokemonArea(g, ramboum));
+        CHECK(cam::isVisible(g, win, cam::pokemonArea(g, rac)));
+        CHECK(!ash::inputEnabled(g));
+        settle(g, win);
+        for (const auto ally : team) {
+            CHECK(cam::isVisible(g, win, cam::pokemonArea(g, ally)));
+        }
+        CHECK(ash::inputEnabled(g) && g.ctx().get<pe::StageState>().turn == 1);
+        const auto arrival = info(g).center;
+        pe::unloadStage(g);
+
+        // Accept la passe, et arrive au meme endroit
+        load(g, team, {{1}, {0}});
+        fullFrame(g, win);
+        send(g, Type::Accept);
+        CHECK(!cam::isMoving(g) && ash::inputEnabled(g) && ash::selected(g) == entt::null);
+        CHECK((info(g).center - arrival).length() < 0.01f && info(g).zoom == pe::CameraRules::kCombatZoom);
+        pe::unloadStage(g);
+
+        // "Recommencer" : pas d'ouverture, mais seulement cette fois-la
+        g.ctx().get<pe::StageState>().skipOpening = true;
+        load(g, team, {{1}, {0}});
+        CHECK(!cam::isMoving(g));
+        CHECK(cam::isVisible(g, win, cam::pokemonArea(g, team[0])));
+        CHECK(!g.ctx().get<pe::StageState>().skipOpening);
+        pe::unloadStage(g);
+    }
+    {   // Erreurs
+        const bool unknown = throws([&] { load(g, team, {{3}}); });
+        const bool negative = throws([&] { load(g, team, {{-1}}); });
+        const bool tooMany = throws([&] { load(g, team, {{0}, {1}, {2}, {0}}); });
+        const bool empty = throws([&] { load(g, team, nlohmann::json::array({nlohmann::json::array()})); });
+        CHECK(unknown && negative && tooMany && empty);
+        CHECK(!pe::InputLock::isLocked(g) && cam::camera(g) == entt::null);
+    }
+
+    // --- Phase ennemie : on suit celui qui joue, puis on revient ------------------------------------------------
+    g.ctx().get<pe::StageState>().skipOpening = true;
+    g.ctx().get<pe::CombatRng>().engine.seed(7);
+    load(g, team, nlohmann::json::array());
+    {
+        auto& state = g.ctx().get<pe::StageState>();
+        for (const auto ally : team) {
+            g.get<pe::PokemonStats>(ally).hp = g.get<pe::PokemonStats>(ally).maxHp = 500; // personne ne tombe
+        }
+        info(g).zoom = 4.f;
+        info(g).center.y = 9999.f;
+        fullFrame(g, win);
+        bool walked = false, aimed = false, offscreen = false, hidden = false, zoomed = false;
+        for (int turn = 1; turn <= 4; ++turn) {
+            const auto view = info(g).center;
+            for (const auto ally : team) {
+                ash::endTurn(g, ally);
+            }
+            for (int i = 0; i < 20000 && (state.turn == turn || pe::InputLock::isLocked(g)); ++i) {
+                pe::CursorHelper::moveTo(g, win, {640, 718}); // au bord : ne doit pas defiler
+                fullFrame(g, win);
+                auto orders = g.view<pe::AiOrder>();
+                if (orders.empty() || cam::isMoving(g)) {
+                    continue;
+                }
+                const auto unit = orders.front();
+                const auto& order = g.get<pe::AiOrder>(unit);
+                const auto area = cam::pokemonArea(g, unit);
+                offscreen = offscreen || info(g).center != view;
+                if (g.all_of<pe::Walking>(unit)) {
+                    walked = true;
+                    hidden = hidden || !cam::isVisible(g, win, area);
+                } else if (order.step == pe::AiStep::Aim && order.decision.target != entt::null) {
+                    aimed = true;
+                    hidden = hidden || !cam::isVisible(g, win, area) ||
+                             !cam::isVisible(g, win, cam::pokemonArea(g, order.decision.target));
+                }
+                const float zoom = info(g).zoom;
+                send(g, Type::Zoom, 1.f);
+                zoomed = zoomed || info(g).zoom != zoom;
+            }
+            CHECK(state.turn == turn + 1 && state.phase == pe::Phase::Player);
+            CHECK((info(g).center - view).length() < 0.01f && info(g).zoom == 4.f); // la vue du joueur
+        }
+        CHECK(walked && aimed && offscreen);
+        CHECK(!hidden && !zoomed);
+        pe::unloadStage(g);
+    }
+
+    // --- Cinematique : "camera" et "cameraFollow" -------------------------------------------------------------------
+    auto cine = pe::StageCommon::readJson("res/stage/test_props/map.json");
+    cine["background"] = json["background"];
+    cine["terrain"] = json["terrain"];
+    const auto actor = cine["actors"][0]["id"];
+    auto play = [&](const nlohmann::json& script) {
+        cine["script"] = script;
+        writeFile(tmp / "camera.json", cine.dump());
+        pe::loadStage(g, team, tmp / "camera.json");
+    };
+    auto cineFrame = [&](float dt) {
+        cam::update(g, win, dt);
+        pe::CinematicStage::update(g, dt);
+    };
+    using nlohmann::json_literals::operator""_json;
+    auto script = R"([
+        {"do": "camera", "to": [5, 8], "zoom": 4, "seconds": 1},
+        {"do": "cameraFollow", "actor": "?"},
+        {"do": "wait", "seconds": 5},
+        {"do": "cameraFollow"},
+        {"do": "wait", "seconds": 5}
+    ])"_json;
+    script[1]["actor"] = actor;
+    play(script);
+    CHECK(info(g).zoom == 2.f && cam::usableArea(g, win) == pe::Layout::mapArea(win)); // cadrage habituel
+    cineFrame(0.f);
+    CHECK(cam::isMoving(g));
+    cineFrame(0.5f);
+    CHECK(info(g).zoom > 2.f && info(g).zoom < 4.f && g.view<pe::CameraFollow>().empty());
+    cineFrame(0.6f);
+    CHECK(info(g).zoom == 4.f && (info(g).center - sf::Vector2f(132.f, 204.f)).length() < 0.01f);
+    CHECK(!g.view<pe::CameraFollow>().empty());                     // la commande suivante a demarre
+    for (int i = 0; i < 120; ++i) {
+        cineFrame(1.f / 60.f);
+    }
+    const auto subject = g.get<pe::CameraFollow>(cam::camera(g)).subject;
+    CHECK(cam::isVisible(g, win, cam::pokemonArea(g, subject)));
+    cineFrame(4.f);
+    CHECK(g.view<pe::CameraFollow>().empty());
+    pe::unloadStage(g);
+
+    auto refused = [&](const nlohmann::json& command) {
+        return throws([&] { play(nlohmann::json::array({command})); });
+    };
+    const bool both = refused({{"do", "camera"}, {"to", {1, 1}}, {"on", {actor}}, {"seconds", 1}});
+    const bool none = refused({{"do", "camera"}, {"seconds", 1}});
+    const bool zoom = refused({{"do", "camera"}, {"to", {1, 1}}, {"zoom", 9}, {"seconds", 1}});
+    const bool nobody = refused({{"do", "cameraFollow"}, {"actor", "personne"}});
+    CHECK(both && none && zoom && nobody);
+}
+
 int main()
 {
     std::cout << std::unitbuf;
@@ -2172,6 +2521,7 @@ int main()
         testInputs();
         testEnemyAi(tmp);
         testPropsAndShake(tmp);
+        testCamera(tmp);
     } catch (const std::exception& e) {
         std::cerr << "Exception inattendue : " << e.what() << '\n';
         ++g_failures;

@@ -1016,3 +1016,14 @@ while (window.isOpen()) {
 - Prévision en bas de la carte, une ligne par action, avec la même barre de PV que les fiches. Survol : les deux lignes ; cible : bouton Attaquer en plus.
 - Boutons Passer et Annuler déplacement (`confirmEndTurn`, `confirmCancelMove`). `CursorHelper::onAccept` interroge l'interface avant la carte.
 - Case, état du pokémon et aide : en debug (F1) seulement. « Dernier combat » n'est plus affiché, `LastCombat` reste rempli.
+
+---
+
+# Étape 12 — La caméra de combat (fait)
+
+- Zone utile (`Layout::usableArea`) : la carte sans le bandeau ni la prévision. `CameraInfo::center` est le point montré en son milieu ; bords noirs en haut et en bas, à tous les zooms.
+- `CameraHelper` : file de plans (`CameraPath`, `CameraShot`), `moveTo`, `frame`, `ensureVisible`, `keepInside`, `follow`, `skip`. Un plan en cours porte un `InputLock` et vide le survol. Constantes : `CameraRules.hpp`.
+- `CombatCamera::update` déduit de l'état du jeu ce qu'il faut montrer : allié sélectionné et sa portée, case d'arrivée, ennemi qui joue, sa cible, retour à la vue du joueur.
+- Zoom et défilement refusés hors `inputEnabled` ; pas de défilement sur un bouton, ni avant 0,15 s au bord ; vitesse en pixels d'écran.
+- Ouverture : `"opening"` dans map.json (3 arrêts maximum), zoom de départ 2,5, `Accept` la passe, pas rejouée après « Recommencer » (`StageState::skipOpening`).
+- Cinématiques : commandes `camera` et `cameraFollow`.

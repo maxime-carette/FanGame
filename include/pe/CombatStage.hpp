@@ -3,7 +3,6 @@
 #include "pe/InputEvent.hpp"
 
 #include <SFML/Graphics/RenderTarget.hpp>
-#include <SFML/Graphics/RenderWindow.hpp>
 #include <entt/entity/registry.hpp>
 #include <nlohmann/json.hpp>
 
@@ -13,14 +12,14 @@
 // fondu, boucle) est dans Game.cpp, qui appelle ces fonctions quand StageState::type == Combat.
 namespace pe::CombatStage {
 
-// Bonus, nos pokemon sur les spawns, ennemis, conditions de fin, phase joueur tour 1.
+// Bonus, nos pokemon sur les spawns, ennemis, conditions de fin, phase joueur tour 1, ouverture (camera).
 void load(entt::registry& registry, const std::vector<entt::entity>& roster, const nlohmann::json& json);
 
-// Accept (panneau ou carte, la ou est le curseur), Cancel, Zoom. Le reste est traite par la partie commune.
+// Accept (panneau ou carte, la ou est le curseur ; passe l'ouverture), Cancel, Zoom. Le reste est commun.
 void handleEvent(entt::registry& registry, sf::Vector2u windowSize, const InputEvent& event);
 
-// Camera, arrivees de marche, phases, survol du curseur, fleche, conditions de fin.
-void update(entt::registry& registry, sf::RenderWindow& window, float dt);
+// Defilement par les bords (fenetre active seulement), arrivees de marche, phases, camera, survol, fleche, fin.
+void update(entt::registry& registry, sf::Vector2u windowSize, bool windowActive, float dt);
 
 void renderUnderPokemons(entt::registry& registry, sf::RenderTarget& target); // bonus, portees, fleche, curseur
 void renderOverPokemons(entt::registry& registry, sf::RenderTarget& target);  // panneaux d'interface

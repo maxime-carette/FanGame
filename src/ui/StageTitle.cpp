@@ -1,5 +1,6 @@
 #include "pe/ui/StageTitle.hpp"
 
+#include "pe/Layout.hpp"
 #include "pe/components/StageComponents.hpp"
 #include "pe/ui/UiDraw.hpp"
 
@@ -8,8 +9,8 @@
 namespace pe {
 
 namespace {
-constexpr sf::Vector2f kSize{264.f, 34.f};
-constexpr float kTop = 8.f;
+constexpr sf::Vector2f kSize{264.f, Layout::kTitleHeight};
+constexpr float kTop = Layout::kMapUiMargin;
 } // namespace
 
 StageTitle::StageTitle(entt::registry& registry, sf::Vector2u windowSize)

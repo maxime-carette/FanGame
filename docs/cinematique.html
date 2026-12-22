@@ -103,6 +103,8 @@
     <tr><td>show / hide</td><td>actor</td><td>retire / pose <code>Hidden</code></td><td>tout de suite</td></tr>
     <tr><td>fadeIn / fadeOut</td><td>seconds</td><td>fondu depuis / vers le noir (<code>ScreenFade</code>)</td><td>le fondu est fini</td></tr>
     <tr><td>say</td><td>text, actor?, expression?</td><td>ouvre une réplique (<code>DialogueHelper::open</code>) ; sans <code>actor</code> : narrateur</td><td>le joueur a fermé la réplique (<code>Accept</code>) — <b>toujours bloquante</b></td></tr>
+    <tr><td>camera</td><td><code>to</code> [x, y] ou <code>on</code> [acteurs], seconds, <code>zoom</code> (1 à 4, facultatif)</td><td>glisse et zoome vers une case, ou cadre un ou plusieurs acteurs (<code>CameraHelper</code>) ; 0 seconde : tout de suite</td><td>la caméra est arrivée</td></tr>
+    <tr><td>cameraFollow</td><td>actor (absent : arrête le suivi)</td><td>garde un acteur au centre pendant qu'il marche</td><td>tout de suite</td></tr>
     <tr><td>shake</td><td>seconds, strength</td><td>fait trembler la carte (<code>ShakeHelper</code>) : amplitude en pixels d'écran, qui diminue jusqu'à 0</td><td>le tremblement est fini</td></tr>
     <tr><td>prop</td><td>id, prop, layer?, at <b>ou</b> from + to + seconds, easing?</td><td>fait apparaître un décor, et le déplace s'il y a <code>from</code> / <code>to</code> (voir « Les décors »)</td><td>le déplacement est fini (tout de suite sans déplacement)</td></tr>
     <tr><td>moveProp</td><td>id, to, seconds, easing?</td><td>déplace un décor déjà là</td><td>le déplacement est fini</td></tr>
@@ -253,7 +255,7 @@
   <ul>
     <li><b>Dialogues en combat</b> : déclenchés à des moments précis (début de tour, KO, combat entre deux pokémon)
       avec le même <code>DialogueHelper::open</code>.</li>
-    <li><b>Passer la cinématique</b>, déplacer la <b>caméra</b>, d'autres animations : chaque nouvelle commande ajoute
+    <li><b>Passer la cinématique</b>, d'autres animations : chaque nouvelle commande ajoute
       un cas à <code>start</code> et à <code>isDone</code>, rien d'autre ne change.</li>
   </ul>
 </main>

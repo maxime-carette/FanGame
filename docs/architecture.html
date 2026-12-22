@@ -82,7 +82,7 @@ pe::initLibraries(registry, window);
     <tr><th></th><th>Commun</th><th>Combat</th><th>Cinématique</th></tr>
     <tr><td>Chargement</td><td>fond + terrain, carte + cases, caméra, instantané du roster</td><td>bonus, spawns, ennemis, conditions de fin</td><td>acteurs, file du script</td></tr>
     <tr><td>Entrées</td><td><code>Quit</code>, <code>ToggleDebug</code>, <code>CursorMove</code>, <code>Accept</code> sur une réplique</td><td><code>Accept</code> (carte ou panneaux), <code>Cancel</code>, <code>Zoom</code></td><td>aucune</td></tr>
-    <tr><td><code>update</code></td><td>marches, animations, fondu</td><td>caméra, phases, survol du curseur, flèche, conditions</td><td>la file du script</td></tr>
+    <tr><td><code>update</code></td><td>marches, mouvements de caméra, animations, fondu</td><td>défilement, phases, ce que montre la caméra, survol du curseur, flèche, conditions</td><td>la file du script</td></tr>
     <tr><td>Dessin</td><td>fond, pokémon, réplique, fondu, curseur</td><td>bonus, portées, flèche, cadres de case, panneaux</td><td>rien de plus (panneaux vides)</td></tr>
     <tr><td>Fin</td><td>—</td><td>une condition atteinte</td><td>script terminé</td></tr>
   </table>
@@ -246,7 +246,7 @@ terrain
   </ol>
   <p><b>Cinématique</b> (<code>CinematicStage::load</code>) : les <code>actors</code> et la file du <code>script</code>
     (voir <a href="cinematique.html">4. Les cinématiques</a>).</p>
-  <p>Enfin, pour tous : la <b>caméra</b>, centrée sur la carte.</p>
+  <p>La <b>caméra</b>, elle, est créée juste après la carte : un combat y range son <a href="#camera">ouverture</a>.</p>
   <p>Si une donnée est fausse (spawn dans un mur, PNG de mauvaise taille, pokémon inconnu…), tout ce qui a été créé
     est détruit et le jeu affiche l'erreur.</p>
 
@@ -299,7 +299,7 @@ terrain
     <div class="card">
       <h3>update(dt)</h3>
       Commun : marches (<code>Walking</code>), animations, fondu, tremblement, décors (<code>PropHelper::update</code>), texte qui défile (<code>DialogueHelper::update</code>).<br>
-      Combat : caméra, arrivées de marche, phases, survol du curseur, flèche, conditions de fin.<br>
+      Combat : défilement par les bords, arrivées de marche, phases, survol du curseur, flèche, conditions de fin.<br>
       Cinématique : la file du script.
     </div>
     <div class="card">
@@ -315,6 +315,26 @@ terrain
     <img src="apercu_fin_combat.png" alt="Écran de fin de combat">
     <figcaption>L'écran de fin d'un combat, par-dessus la dernière image du stage.</figcaption>
   </figure>
+  <h3 id="camera">La caméra</h3>
+  <p>En combat, l'action se montre dans la <b>zone utile</b> (<code>Layout::usableArea</code>) : la carte sans le bandeau
+    ni la prévision. Le bord de la carte peut venir jusqu'à celui de la zone utile, d'où un peu de noir en haut et en bas.</p>
+  <p>Un mouvement est une <b>file de plans</b> (<code>CameraPath</code>, sur l'entité caméra), jouée en deux temps :</p>
+  <ul>
+    <li><code>CameraHelper::update</code> <b>avance</b> le plan en cours, un peu à chaque image. Il ne sait pas pourquoi elle bouge.</li>
+    <li><code>CombatCamera::update</code> <b>décide</b> s'il faut un nouveau plan, en regardant l'état du jeu. Les actions
+      (sélectionner, marcher, annuler) ne connaissent pas la caméra.</li>
+  </ul>
+  <table>
+    <tr><th>Situation</th><th>Ce que montre la caméra</th></tr>
+    <tr><td>début du combat</td><td>l'ouverture : les ennemis de <code>"opening"</code>, puis nos pokémon</td></tr>
+    <tr><td>allié sélectionné, ou qui marche</td><td>sa case (ou celle d'arrivée) et toute la portée de ses attaques</td></tr>
+    <tr><td>ennemi qui joue</td><td>lui, en le suivant s'il marche ; puis lui et sa cible</td></tr>
+    <tr><td>fin de la phase ennemie</td><td>la vue que le joueur avait avant</td></tr>
+  </table>
+  <p>Elle bouge <b>seulement si</b> c'est caché, et du minimum (<code>ensureVisible</code>). Pendant un plan, elle porte un
+    <code>InputLock</code> : le joueur et l'IA attendent. Durées et zoom de départ : <code>CameraRules.hpp</code>.</p>
+<pre><span class="s">"opening"</span>: [[1, 2], [0]]   <span class="c">// map.json : arrêt sur les ennemis 1 et 2, puis sur le 0 (place dans "enemies")</span></pre>
+  <p>Trois arrêts au plus, facultatif. <code>Accept</code> la passe, et « Recommencer » ne la rejoue pas.</p>
   <h3 id="interface">L'interface de combat : trois classes</h3>
   <p>Chaque morceau d'écran est une petite classe de <code>pe/ui/</code>. L'objet est <b>créé pour l'image en cours, puis
     jeté</b> : il lit tout dans le registre et ne garde aucune copie des PV ou des attaques.</p>
@@ -390,7 +410,7 @@ terrain
         cas, <code>InputManager</code> envoie <code>CursorMove</code> avec la nouvelle position, et c'est tout ce que le
         jeu reçoit.</p>
       <p>Le curseur va partout, panneaux compris : à la manette aussi, on équipe une attaque en allant dessus et en
-        appuyant sur A. Pousser le curseur au bord de la carte fait défiler la caméra, quel que soit l'appareil.</p>
+        appuyant sur A. Pousser le curseur au bord de la carte fait défiler la caméra, quel que soit l'appareil (sauf sur un bouton, et après 0,15 s, pour pouvoir aller sur une fiche).</p>
     </div>
   </div>
 

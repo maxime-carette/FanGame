@@ -31,6 +31,7 @@ struct StageState {
     bool running = false;
     bool debugOverlay = false;    // ToggleDebug (F1)
     bool quit = false;            // Quit : la fenetre a ete fermee, on arrete tout
+    bool skipOpening = false;     // combat recommence : le prochain chargement ne rejoue pas l'ouverture
     Phase phase = Phase::Player;  // combat
     int turn = 1;                 // combat
     Outcome outcome = Outcome::None;

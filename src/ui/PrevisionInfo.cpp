@@ -17,9 +17,9 @@ using namespace UiDraw;
 namespace {
 
 constexpr float kMargin = 12.f;        // a gauche et a droite, dans la zone de carte
-constexpr float kBottom = 8.f;
+constexpr float kBottom = Layout::kMapUiMargin;
 constexpr float kHoverHeight = 65.f;
-constexpr float kLockedHeight = 98.f;
+constexpr float kLockedHeight = Layout::kPrevisionHeight;
 constexpr sf::Vector2f kPadding{18.f, 8.f};
 constexpr float kLineHeight = 20.f;
 constexpr float kSecondLine = 29.f;    // sous le separateur

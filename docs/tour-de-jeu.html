@@ -71,7 +71,8 @@
   <p>Le jeu ne voit jamais un clic ni une touche : il reçoit nos événements (voir <a href="architecture.html#entrees">Les entrées</a>, partie 1). Le curseur ne contient <b>aucune règle</b>. <code>Cancel</code> (clic droit, Échap ou B) appelle <code>handleCancel</code>. Toutes ces
     entrées passent d'abord par <code>ActionStateHelper::inputEnabled</code> :</p>
 <pre>inputEnabled = phase joueur  &amp;&amp;  stage pas terminé  &amp;&amp;  !InputLock::isLocked(registry)</pre>
-  <p>Le survol, les panneaux et la caméra, eux, marchent toujours.</p>
+  <p>Le zoom et le défilement suivent la même règle. Le survol marche toujours, sauf pendant un mouvement automatique de
+    la <a href="architecture.html#camera">caméra</a>.</p>
 
   <!-- ===================================================================== -->
   <h2><span class="step-no">2</span>La machine à états d'un pokémon</h2>
@@ -352,7 +353,7 @@
       </table>
       <p>Une décision impossible passe à End, un ennemi KO par la riposte disparaît avec son <code>AiOrder</code>, et un
         plafond d'actions par phase (<code>AiRules.hpp</code>) évite toute boucle infinie. Pendant ce temps, le joueur
-        peut bouger le curseur et zoomer, mais <code>Accept</code> et <code>Cancel</code> sont refusés.</p>
+        peut bouger le curseur, mais le reste est refusé : la caméra suit l'ennemi qui joue.</p>
     </div>
     <figure>
       <img src="apercu_ia.png" alt="Un Racaillou vise Ouisticram">

@@ -2,6 +2,8 @@
 
 #include "pe/ActionStateHelper.hpp"
 #include "pe/CameraHelper.hpp"
+#include "pe/CameraRules.hpp"
+#include "pe/CombatCamera.hpp"
 #include "pe/CursorHelper.hpp"
 #include "pe/InputLock.hpp"
 #include "pe/MovementHelper.hpp"
@@ -77,6 +79,32 @@ CombatConditions parseConditions(const nlohmann::json& json)
     return conditions;
 }
 
+// "opening" de map.json : les ennemis a montrer au debut, arret par arret (numeros = place dans "enemies").
+std::vector<std::vector<entt::entity>> parseOpening(const nlohmann::json& json, const std::vector<entt::entity>& enemies)
+{
+    std::vector<std::vector<entt::entity>> stops;
+    for (const auto& stop : json.value("opening", nlohmann::json::array())) {
+        std::vector<entt::entity> shown;
+        for (const auto& number : stop) {
+            const int index = number.get<int>();
+            if (index < 0 || index >= static_cast<int>(enemies.size())) {
+                throw std::runtime_error("opening : pas d'ennemi numero " + std::to_string(index) + " (0 a " +
+                                         std::to_string(static_cast<int>(enemies.size()) - 1) + ")");
+            }
+            shown.push_back(enemies[static_cast<std::size_t>(index)]);
+        }
+        if (shown.empty()) {
+            throw std::runtime_error("opening : un arret est vide");
+        }
+        stops.push_back(std::move(shown));
+    }
+    if (stops.size() > CameraRules::kMaxOpeningStops) {
+        throw std::runtime_error("opening : " + std::to_string(stops.size()) + " arrets, " +
+                                 std::to_string(CameraRules::kMaxOpeningStops) + " maximum");
+    }
+    return stops;
+}
+
 } // namespace
 
 void load(entt::registry& registry, const std::vector<entt::entity>& roster, const nlohmann::json& json)
@@ -95,12 +123,14 @@ void load(entt::registry& registry, const std::vector<entt::entity>& roster, con
     }
 
     // Ennemis
+    std::vector<entt::entity> enemies;
     for (const auto& enemy : json.value("enemies", nlohmann::json::array())) {
         const auto tile = StageCommon::walkableTile(registry, enemy, "ennemi");
         const auto pokemon = PokemonFactory::createPokemon(registry, enemy.at("pokemonId").get<int>(),
                                                            enemy.value("level", 1));
         PokemonFactory::markStageEntity(registry, pokemon);
         StageCommon::placePokemon(registry, pokemon, tile, "ennemi");
+        enemies.push_back(pokemon);
         // IA : les poids de son archetype (guard par defaut) et le drapeau "dort" s'il est demande.
         registry.emplace<AiWeights>(pokemon, AiArchetypes::byName(enemy.value("archetype", std::string("guard"))));
         if (enemy.value("dormant", false)) {
@@ -115,19 +145,34 @@ void load(entt::registry& registry, const std::vector<entt::entity>& roster, con
     auto& state = registry.ctx().get<StageState>();
     state.turn = 1;
     PhaseHelper::startPlayerPhase(registry);
+
+    // Lue meme si on ne la joue pas : une erreur du JSON se voit toujours.
+    auto stops = parseOpening(json, enemies);
+    if (state.skipOpening) {
+        stops.clear();
+    }
+    CombatCamera::start(registry, stops);
 }
 
 void handleEvent(entt::registry& registry, sf::Vector2u windowSize, const InputEvent& event)
 {
     switch (event.type) {
     case InputEvent::Type::Accept:
+        // Passe l'ouverture (ou le retour apres la phase ennemie), pas les mouvements qui suivent un allie.
+        if (registry.ctx().get<StageState>().phase == Phase::Player && CameraHelper::isMoving(registry) &&
+            ActionStateHelper::selected(registry) == entt::null) {
+            CameraHelper::skip(registry, windowSize);
+            break;
+        }
         CursorHelper::onAccept(registry, windowSize); // panneau ou carte, la ou est le curseur
         break;
     case InputEvent::Type::Cancel:
         ActionStateHelper::handleCancel(registry);
         break;
     case InputEvent::Type::Zoom:
-        CameraHelper::zoomAt(registry, event.zoom);
+        if (ActionStateHelper::inputEnabled(registry)) { // pas pendant une marche ni la phase ennemie
+            CameraHelper::zoomAt(registry, event.zoom);
+        }
         break;
     default:
         break; // CursorMove, ToggleDebug et Quit sont traites par la partie commune (Game.cpp)
@@ -195,13 +240,16 @@ void checkConditions(entt::registry& registry)
     }
 }
 
-void update(entt::registry& registry, sf::RenderWindow& window, float dt)
+void update(entt::registry& registry, sf::Vector2u windowSize, bool windowActive, float dt)
 {
-    CameraHelper::update(registry, window, dt);
+    if (windowActive) {
+        CameraHelper::scrollAtEdges(registry, windowSize, dt);
+    }
     consumeArrivals(registry);
     PhaseHelper::update(registry, dt);
+    CombatCamera::update(registry, windowSize); // l'etat est a jour : faut-il montrer autre chose ?
     // A chaque frame : la camera peut bouger alors que le curseur reste immobile.
-    CursorHelper::refresh(registry, window.getSize());
+    CursorHelper::refresh(registry, windowSize);
     MovementHelper::updatePreview(registry); // fleche vers la case survolee
     checkConditions(registry);
     RangeHelper::updateHover(registry);      // portee transparente du pokemon survole

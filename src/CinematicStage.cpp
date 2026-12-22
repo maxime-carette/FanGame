@@ -1,6 +1,7 @@
 #include "pe/CinematicStage.hpp"
 
 #include "pe/AnimationHelper.hpp"
+#include "pe/CameraHelper.hpp"
 #include "pe/DialogueHelper.hpp"
 #include "pe/FadeHelper.hpp"
 #include "pe/MovementHelper.hpp"
@@ -97,14 +98,18 @@ sf::Vector2f propPoint(entt::registry& registry, PropLayer layer, const nlohmann
     return {point.at(0).get<float>(), point.at(1).get<float>()};
 }
 
-entt::entity actorOf(const ActorMap& actors, const nlohmann::json& j)
+entt::entity actorNamed(const ActorMap& actors, const std::string& id)
 {
-    const auto id = j.at("actor").get<std::string>();
     const auto it = actors.find(id);
     if (it == actors.end()) {
         throw std::runtime_error("acteur inconnu dans le script : '" + id + "'");
     }
     return it->second;
+}
+
+entt::entity actorOf(const ActorMap& actors, const nlohmann::json& j)
+{
+    return actorNamed(actors, j.at("actor").get<std::string>());
 }
 
 ScriptCommand parseCommand(entt::registry& registry, const ActorMap& actors, PropIndex& props, const nlohmann::json& j)
@@ -151,6 +156,32 @@ ScriptCommand parseCommand(entt::registry& registry, const ActorMap& actors, Pro
         command.op = ScriptOp::Shake;
         command.seconds = j.at("seconds").get<float>();
         command.strength = j.value("strength", 6.f);
+    } else if (op == "camera") {
+        command.op = ScriptOp::Camera;
+        command.seconds = j.at("seconds").get<float>();
+        command.zoom = j.value("zoom", 0.f);
+        const CameraInfo limits;
+        if (j.contains("zoom") && (command.zoom < limits.minZoom || command.zoom > limits.maxZoom)) {
+            throw std::runtime_error("camera : zoom entre 1 et 4");
+        }
+        if (j.contains("on") == j.contains("to")) {
+            throw std::runtime_error("camera : \"to\": [x, y] ou \"on\": [acteurs], un seul des deux");
+        }
+        if (j.contains("on")) {
+            for (const auto& id : j.at("on")) {
+                command.subjects.push_back(actorNamed(actors, id.get<std::string>()));
+            }
+            if (command.subjects.empty()) {
+                throw std::runtime_error("camera : \"on\" est vide");
+            }
+        } else {
+            command.target = propPoint(registry, PropLayer::Map, j.at("to")); // en cases
+        }
+    } else if (op == "cameraFollow") {
+        command.op = ScriptOp::CameraFollow;
+        if (j.contains("actor")) {
+            command.actor = actorOf(actors, j); // sans "actor" : arrete le suivi
+        }
     } else if (op == "prop") {
         command.op = ScriptOp::Prop;
         command.propId = j.at("id").get<std::string>();
@@ -214,7 +245,7 @@ ScriptCommand parseCommand(entt::registry& registry, const ActorMap& actors, Pro
     } else {
         throw std::runtime_error("commande de script inconnue '" + op +
                                  "' (wait, waitAll, walk, face, anim, expression, show, hide, fadeIn, fadeOut, say, "
-                                 "shake, prop, moveProp, removeProp, fadeProp)");
+                                 "shake, prop, moveProp, removeProp, fadeProp, camera, cameraFollow)");
     }
     return command;
 }
@@ -262,6 +293,21 @@ bool start(entt::registry& registry, const ScriptCommand& command)
     case ScriptOp::Shake:
         ShakeHelper::start(registry, command.seconds, command.strength);
         return ShakeHelper::isShaking(registry);
+    case ScriptOp::Camera:
+        CameraHelper::stopFollow(registry); // sinon la camera repartirait vers le pokemon suivi
+        if (command.subjects.empty()) {
+            CameraHelper::moveTo(registry, command.target, command.zoom, command.seconds);
+        } else {
+            CameraHelper::frame(registry, command.subjects, command.zoom, command.seconds);
+        }
+        return true;
+    case ScriptOp::CameraFollow:
+        if (command.actor == entt::null) {
+            CameraHelper::stopFollow(registry);
+        } else {
+            CameraHelper::follow(registry, command.actor);
+        }
+        return false;
     case ScriptOp::Prop: {
         const auto prop = PropHelper::spawn(registry, command.propName, command.from, command.layer, command.propId);
         PropHelper::fadeTo(registry, prop, command.alpha, 0.f);
@@ -309,6 +355,8 @@ bool isDone(entt::registry& registry, const RunningCommand& running)
         return !FadeHelper::isFading(registry);
     case ScriptOp::Shake:
         return !ShakeHelper::isShaking(registry);
+    case ScriptOp::Camera:
+        return !CameraHelper::isMoving(registry);
     case ScriptOp::Prop:
     case ScriptOp::MoveProp:
         return !PropHelper::isMoving(registry, PropHelper::find(registry, command.propId));
