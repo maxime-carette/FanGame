@@ -27,6 +27,7 @@
 #include "pe/PropHelper.hpp"
 #include "pe/Renderer.hpp"
 #include "pe/ShakeHelper.hpp"
+#include "pe/TypeHelper.hpp"
 #include "pe/RangeHelper.hpp"
 #include "pe/StageCommon.hpp"
 #include "pe/ai/AiArchetypes.hpp"
@@ -305,15 +306,35 @@ static void testDatabase(const fs::path& tmp)
     CHECK(db.species.at(258).movePoints == 4);
     CHECK(db.moves.at("water_gun").category == pe::MoveCategory::Special);
 
-    writeFile(tmp / "moves.json", R"({ "tackle": { "name": "Charge", "category": "physical", "power": 40,
+    CHECK(db.species.at(722).types.count == 2 && db.species.at(722).types.types[1] == pe::PokemonType::Flying);
+    CHECK(db.moves.at("bite").type == pe::PokemonType::Dark);
+
+    writeFile(tmp / "moves.json", R"({ "tackle": { "name": "Charge", "type": "normal", "category": "physical", "power": 40,
                                         "accuracy": 100, "pp": 35, "rangeMin": 1, "rangeMax": 1 } })");
-    writeFile(tmp / "bad_pokemon.json", R"({ "1": { "name": "X", "base": { "hp": 1, "atk": 1, "def": 1,
+    writeFile(tmp / "bad_pokemon.json", R"({ "1": { "name": "X", "types": ["fire"], "base": { "hp": 1, "atk": 1, "def": 1,
                                         "spAtk": 1, "spDef": 1, "speed": 1 }, "movePoints": 3, "moves": ["foo"] } })");
     CHECK(throws([&] { pe::loadDatabase(tmp / "bad_pokemon.json", tmp / "moves.json"); }));
-    writeFile(tmp / "five.json", R"({ "1": { "name": "X", "base": { "hp": 1, "atk": 1, "def": 1, "spAtk": 1,
+    writeFile(tmp / "five.json", R"({ "1": { "name": "X", "types": ["fire"], "base": { "hp": 1, "atk": 1, "def": 1, "spAtk": 1,
                                   "spDef": 1, "speed": 1 }, "movePoints": 3,
                                   "moves": ["tackle", "tackle", "tackle", "tackle", "tackle"] } })");
     CHECK(throws([&] { pe::loadDatabase(tmp / "five.json", tmp / "moves.json"); }));
+
+    // Types : 1 ou 2, connus. La meme fiche passe quand ils sont bons.
+    const auto typesFail = [&](const std::string& types) {
+        writeFile(tmp / "types_pokemon.json", R"({ "1": { "name": "X", )" + types + R"( "base": { "hp": 1, "atk": 1,
+                  "def": 1, "spAtk": 1, "spDef": 1, "speed": 1 }, "movePoints": 3, "moves": ["tackle"] } })");
+        return throws([&] { pe::loadDatabase(tmp / "types_pokemon.json", tmp / "moves.json"); });
+    };
+    CHECK(!typesFail(R"("types": ["fire", "water"],)"));
+    CHECK(typesFail(""));
+    CHECK(typesFail(R"("types": [],)"));
+    CHECK(typesFail(R"("types": ["fire", "water", "grass"],)"));
+    CHECK(typesFail(R"("types": ["feu"],)"));
+    for (const std::string type : {"", R"("type": "feu",)"}) {
+        writeFile(tmp / "bad_moves.json", R"({ "tackle": { "name": "Charge", )" + type + R"( "category": "physical",
+                  "power": 40, "accuracy": 100, "pp": 35, "rangeMin": 1, "rangeMax": 1 } })");
+        CHECK(throws([&] { pe::loadDatabase(tmp / "types_pokemon.json", tmp / "bad_moves.json"); }));
+    }
 }
 
 // --- Outils pour les tests sur le stage 01 -----------------------------------
@@ -462,6 +483,90 @@ static void testActions()
     pe::unloadStage(r);
 }
 
+// Le tableau des types et la formule de degats.
+static void testTypes(const fs::path& tmp)
+{
+    std::cout << "Types\n";
+    namespace th = pe::TypeHelper;
+    namespace ah = pe::AttackHelper;
+
+    // types.json est ecrit du cote du defenseur. Ici, les listes officielles du cote de l'attaquant.
+    struct Row {
+        std::string attack;
+        std::vector<std::string> twice, half, none;
+    };
+    const std::vector<Row> official = {
+        {"normal", {}, {"rock", "steel"}, {"ghost"}},
+        {"fighting", {"normal", "rock", "steel", "ice", "dark"}, {"flying", "poison", "bug", "psychic", "fairy"}, {"ghost"}},
+        {"flying", {"fighting", "bug", "grass"}, {"rock", "steel", "electric"}, {}},
+        {"poison", {"grass", "fairy"}, {"poison", "ground", "rock", "ghost"}, {"steel"}},
+        {"ground", {"poison", "rock", "steel", "fire", "electric"}, {"bug", "grass"}, {"flying"}},
+        {"rock", {"flying", "bug", "fire", "ice"}, {"fighting", "ground", "steel"}, {}},
+        {"bug", {"grass", "psychic", "dark"}, {"fighting", "flying", "poison", "ghost", "steel", "fire", "fairy"}, {}},
+        {"ghost", {"ghost", "psychic"}, {"dark"}, {"normal"}},
+        {"steel", {"rock", "ice", "fairy"}, {"steel", "fire", "water", "electric"}, {}},
+        {"fire", {"bug", "steel", "grass", "ice"}, {"rock", "fire", "water", "dragon"}, {}},
+        {"water", {"ground", "rock", "fire"}, {"water", "grass", "dragon"}, {}},
+        {"grass", {"ground", "rock", "water"}, {"flying", "poison", "bug", "steel", "fire", "grass", "dragon"}, {}},
+        {"electric", {"flying", "water"}, {"grass", "electric", "dragon"}, {"ground"}},
+        {"psychic", {"fighting", "poison"}, {"steel", "psychic"}, {"dark"}},
+        {"ice", {"flying", "ground", "grass", "dragon"}, {"steel", "fire", "water", "ice"}, {}},
+        {"dragon", {"dragon"}, {"steel"}, {"fairy"}},
+        {"dark", {"ghost", "psychic"}, {"fighting", "dark", "fairy"}, {}},
+        {"fairy", {"fighting", "dragon", "dark"}, {"poison", "steel", "fire"}, {}}};
+    CHECK(official.size() == pe::kTypeCount);
+    const auto chart = th::loadChart("res/data/types.json");
+    const auto has = [](const std::vector<std::string>& list, const std::string& id) {
+        return std::find(list.begin(), list.end(), id) != list.end();
+    };
+    for (const auto& row : official) {
+        for (std::size_t d = 0; d < pe::kTypeCount; ++d) {
+            const std::string defender = th::id(static_cast<pe::PokemonType>(d));
+            const float expected = has(row.twice, defender) ? 2.f : has(row.half, defender) ? 0.5f
+                                 : has(row.none, defender) ? 0.f : 1.f;
+            CHECK(chart.multiplier[static_cast<std::size_t>(th::fromId(row.attack))][d] == expected);
+        }
+    }
+    CHECK(chart.names[static_cast<std::size_t>(pe::PokemonType::Fire)] == "Feu");
+
+    // Erreurs : type manquant, type inconnu
+    CHECK(throws([] { th::fromId("feu"); }));
+    writeFile(tmp / "types.json", R"({ "fire": { "name": "Feu", "weaknesses": [], "resistances": [], "immunities": [] } })");
+    CHECK(throws([&] { th::loadChart(tmp / "types.json"); }));
+    writeFile(tmp / "types.json", R"({ "feu": {} })");
+    CHECK(throws([&] { th::loadChart(tmp / "types.json"); }));
+
+    // --- Degats, avec les pokemon du stage 01 ---
+    entt::registry r;
+    pe::initData(r);
+    const auto make = [&](int id, int level) { return pe::PokemonFactory::createPokemon(r, id, level); };
+    const auto moveOf = [&](entt::entity pokemon, int i) { return r.get<pe::PokemonMovePool>(pokemon).moves[i]; };
+    const auto gobou = make(258, 5), ouisti = make(390, 5), brindibou = make(722, 5);
+    const auto rac = make(74, 4), ramboum = make(294, 6);
+    CHECK(r.ctx().get<pe::TypeIcons>().types[0] && r.ctx().get<pe::TypeIcons>().physical);
+
+    CHECK(th::effectiveness(r, moveOf(gobou, 1), rac) == 4.f);          // Eau -> Roche / Sol
+    CHECK(ah::damage(r, gobou, moveOf(gobou, 1), rac) == 36);           // (4*40*10/7/50 + 2) = 6, x1.5, x4
+    CHECK(ah::damage(r, brindibou, moveOf(brindibou, 1), rac) == 24);
+    CHECK(ah::damage(r, rac, moveOf(rac, 1), ouisti) == 14);
+    CHECK(ah::damage(r, ramboum, moveOf(ramboum, 0), gobou) == 9);
+    CHECK(th::sameType(r, brindibou, moveOf(brindibou, 2)));            // Picpic : son 2e type (Vol)
+    CHECK(!th::sameType(r, gobou, moveOf(gobou, 0)));                   // Charge : pas de bonus
+
+    // Sans effet : 0, pas le minimum
+    CHECK(th::effectiveness(r, moveOf(ramboum, 1), ramboum) == 0.f);    // Spectre -> Normal
+    CHECK(ah::damage(r, brindibou, moveOf(brindibou, 3), ramboum) == 0);
+    CHECK(ah::damage(r, gobou, moveOf(gobou, 2), brindibou) == 0);      // Sol -> Plante / Vol : le x0 gagne
+
+    // x0.25, et minimum 1
+    auto& move = r.get<pe::MoveInfo>(moveOf(gobou, 0));
+    move.type = pe::PokemonType::Fire;
+    r.get<pe::PokemonTypes>(rac) = {{pe::PokemonType::Rock, pe::PokemonType::Water}, 2};
+    CHECK(th::effectiveness(r, moveOf(gobou, 0), rac) == 0.25f);
+    r.get<pe::PokemonStats>(gobou).attack = 0;
+    CHECK(ah::damage(r, gobou, moveOf(gobou, 0), rac) == 1);
+}
+
 static void testCombat()
 {
     std::cout << "Combat\n";
@@ -474,34 +579,33 @@ static void testCombat()
     const auto evoliCharge = ah::equippedMove(r, evoli);
     const auto ouistiEmber = r.get<pe::PokemonMovePool>(ouisti).moves[1];
 
-    // Degats : Evoli (Att 10) Charge (40) contre Ratentif niv. 4 (Def 8) = 10 + 4 - 8
-    CHECK(ah::damage(r, evoli, evoliCharge, ratentif4) == 6);
+    // Degats : Evoli niv. 5 (Att 10) Charge (40) contre Ratentif niv. 4 (Def 8) : 4*40*10/8/50 + 2 = 6, x1.5
+    CHECK(ah::damage(r, evoli, evoliCharge, ratentif4) == 9);
     // Speciale : Ouisticram (Att. spe 10) Flammeche (40) contre Def. spe 8
-    CHECK(ah::damage(r, ouisti, ouistiEmber, ratentif4) == 6);
+    CHECK(ah::damage(r, ouisti, ouistiEmber, ratentif4) == 9);
     // Bonus de case : attaquant sur case Attaque (6,6) +2, defenseur sur case Defenses (8,5) -2
+    r.get<pe::PokemonStats>(evoli).attack = 11;             // a 10, l'arrondi cache le bonus
+    CHECK(ah::damage(r, evoli, evoliCharge, ratentif4) == 9);
     teleport(r, evoli, 6, 6);
-    CHECK(ah::damage(r, evoli, evoliCharge, ratentif4) == 8);
+    CHECK(ah::damage(r, evoli, evoliCharge, ratentif4) == 10);
     teleport(r, ratentif4, 8, 5);
-    CHECK(ah::damage(r, evoli, evoliCharge, ratentif4) == 6);
+    CHECK(ah::damage(r, evoli, evoliCharge, ratentif4) == 9);
+    r.get<pe::PokemonStats>(evoli).attack = 10;
     // La case Att. spe. ne donne rien a une attaque physique
     teleport(r, evoli, 5, 9);
     teleport(r, ratentif4, 5, 2);
-    CHECK(ah::damage(r, evoli, evoliCharge, ratentif4) == 6);
-    // Minimum 1
-    r.get<pe::PokemonStats>(evoli).attack = 0;
-    CHECK(ah::damage(r, evoli, evoliCharge, ratentif4) == 1);
-    r.get<pe::PokemonStats>(evoli).attack = 10;
+    CHECK(ah::damage(r, evoli, evoliCharge, ratentif4) == 9);
 
     // Echange au contact : touche, riposte avec l'attaque equipee du defenseur, PP -1 des deux cotes
     teleport(r, evoli, 5, 3);
     const auto ratentifTackle = ah::equippedMove(r, ratentif4);
     const auto f = ah::forecast(r, evoli, evoliCharge, ratentif4);
-    CHECK(f.damage == 6 && f.hitChance == 100 && f.counter && f.counterDamage == 3);
+    CHECK(f.damage == 9 && f.hitChance == 100 && f.counter && f.counterDamage == 6);
     auto result = ah::resolve(r, evoli, evoliCharge, ratentif4);
-    CHECK(result.hit && result.damage == 6 && !result.defenderKo);
-    CHECK(result.countered && result.counterHit && result.counterDamage == 3);
-    CHECK(r.get<pe::PokemonStats>(ratentif4).hp == 17 - 6);
-    CHECK(r.get<pe::PokemonStats>(evoli).hp == 20 - 3);
+    CHECK(result.hit && result.damage == 9 && !result.defenderKo);
+    CHECK(result.countered && result.counterHit && result.counterDamage == 6);
+    CHECK(r.get<pe::PokemonStats>(ratentif4).hp == 17 - 9);
+    CHECK(r.get<pe::PokemonStats>(evoli).hp == 20 - 6);
     CHECK(r.get<pe::MoveInfo>(evoliCharge).pp == 34);
     CHECK(r.get<pe::MoveInfo>(ratentifTackle).pp == 34);
 
@@ -512,6 +616,9 @@ static void testCombat()
     CHECK(!result.hit && r.get<pe::PokemonStats>(ratentif4).hp == hpBefore);
     CHECK(r.get<pe::MoveInfo>(evoliCharge).pp == 33);
     r.get<pe::MoveInfo>(evoliCharge).accuracy = 100;
+
+    r.get<pe::PokemonStats>(ratentif4).hp = 17;
+    r.get<pe::PokemonStats>(evoli).hp = 20;
 
     // Plus de PP : l'attaque suivante est equipee automatiquement
     r.get<pe::MoveInfo>(evoliCharge).pp = 1;
@@ -760,10 +867,10 @@ static void testPortraits()
     // Attaque qui laisse le defenseur au-dessus du quart : reste Normal
     teleport(r, gobou, 5, 3);
     const auto tackle = pe::AttackHelper::equippedMove(r, ratentif4);
-    pe::AttackHelper::resolve(r, ratentif4, tackle, gobou);   // Gobou 20 -> 17
+    pe::AttackHelper::resolve(r, ratentif4, tackle, gobou);   // Gobou 20 -> 14
     CHECK(current(gobou) == Expression::Normal);
-    // ... sous le quart (3 degats : 7 -> 4, et 4 * 4 < 20) : Pain
-    r.get<pe::PokemonStats>(gobou).hp = 7;
+    // ... sous le quart (6 degats : 10 -> 4, et 4 * 4 < 20) : Pain
+    r.get<pe::PokemonStats>(gobou).hp = 10;
     pe::AttackHelper::resolve(r, ratentif4, tackle, gobou);
     CHECK(r.get<pe::PokemonStats>(gobou).hp == 4);
     CHECK(current(gobou) == Expression::Pain);
@@ -1762,7 +1869,8 @@ static void testEnemyAi(const fs::path& tmp)
     auto& gobouStats = r.get<pe::PokemonStats>(gobou);
     gobouStats.hp = gobouStats.maxHp = 100;                      // pas de KO dans ces calculs
     const auto rac = ai::enemiesOnMap(r).front();
-    gobouStats.attack = r.get<pe::PokemonStats>(rac).defense + 2;  // riposte (Charge) = 6 degats
+    gobouStats.attack = r.get<pe::PokemonStats>(rac).defense + 2;  // riposte (Charge) : 4*40*15/13/50 + 2 = 5, x0.5
+    gobouStats.defense = 5;                                        // Jet-Pierres : 12, et 13 sur la case Attaque
     r.get<pe::PokemonMovePool>(gobou).equipped = 0;                // Charge : portee 1
     pe::PhaseHelper::startEnemyPhase(r);
 
@@ -1771,8 +1879,8 @@ static void testEnemyAi(const fs::path& tmp)
     const auto above = tileAt(r, 4, 11), twoAbove = tileAt(r, 4, 10);
     const auto onBonus = ai::forecastFrom(r, rac, above, rock, gobou);
     const auto atRange = ai::forecastFrom(r, rac, twoAbove, rock, gobou);
-    CHECK(onBonus.damage == atRange.damage + pe::CombatRules::kTileBonus); // bonus de la case Attaque
-    CHECK(onBonus.counter && onBonus.counterDamage == 6);                // collé : Gobou riposte
+    CHECK(onBonus.damage == 13 && atRange.damage == 12); // bonus de la case Attaque
+    CHECK(onBonus.counter && onBonus.counterDamage == 2);                // collé : Gobou riposte
     CHECK(!atRange.counter);                                             // a 2 cases : Charge ne porte pas
     CHECK(r.get<pe::PokemonInfo>(rac).tile == tileAt(r, 4, 8));          // remis sur sa case
     CHECK(ai::dangerOn(r, rac, tileAt(r, 1, 1)) == 0.f);                 // loin de Gobou
@@ -1819,12 +1927,23 @@ static void testEnemyAi(const fs::path& tmp)
     r.replace<pe::AiWeights>(rac, pe::AiArchetypes::coward());
     const auto& pool = r.get<pe::PokemonMovePool>(rac);
     r.get<pe::MoveInfo>(pool.moves[rock]).pp = 0;
+    const int gobouAttack = gobouStats.attack;
+    gobouStats.attack = 26;                                              // riposte : 4 (elle compte x3 pour lui)
     chosen = sc::bestFor(r, rac);
     CHECK(chosen && !chosen->attacks());
     gobouStats.hp = 1;
     chosen = sc::bestFor(r, rac);
     CHECK(chosen && chosen->target == gobou);
     gobouStats.hp = 100;
+    gobouStats.attack = gobouAttack;
+
+    // Une attaque sans effet n'est jamais proposee : Charge (Normal) contre un Spectre
+    const auto gobouTypes = r.get<pe::PokemonTypes>(gobou);
+    r.get<pe::PokemonTypes>(gobou) = {{pe::PokemonType::Ghost}, 1};
+    for (const auto& c : ai::candidates(r, rac)) {
+        CHECK(!c.attacks());
+    }
+    r.get<pe::PokemonTypes>(gobou) = gobouTypes;
     r.get<pe::MoveInfo>(pool.moves[rock]).pp = 15;
     r.replace<pe::AiWeights>(rac, pe::AiArchetypes::guard());
 
@@ -1957,8 +2076,7 @@ static void testEnemyAi(const fs::path& tmp)
         auto& g = k.get<pe::PokemonStats>(team[1]);
         g.hp = g.maxHp = 200;
         const auto foe = ai::enemiesOnMap(k).front();
-        const auto& foeStats = k.get<pe::PokemonStats>(foe);
-        g.attack = foeStats.defense + foeStats.hp - 4;                  // riposte (Charge) = ses PV : mortelle
+        g.attack = 200;                                                 // riposte (Charge) mortelle, meme x0.5
         const auto& foeMoves = k.get<pe::PokemonMovePool>(foe).moves;
         k.get<pe::MoveInfo>(foeMoves[0]).accuracy = 100;                // Charge, au contact
         k.get<pe::MoveInfo>(foeMoves[1]).pp = 0;                        // pas de Jet-Pierres : pas de coup a distance
@@ -2561,6 +2679,7 @@ int main()
         testPmdmap(tmp);
         testStats();
         testDatabase(tmp);
+    testTypes(tmp);
         testStage(tmp);
         testActions();
         testCombat();

@@ -2,6 +2,7 @@
 
 #include "pe/ActionStateHelper.hpp"
 #include "pe/RangeHelper.hpp"
+#include "pe/TypeHelper.hpp"
 #include "pe/components/ActionComponents.hpp"
 #include "pe/components/MapComponents.hpp"
 #include "pe/components/MoveComponents.hpp"
@@ -119,6 +120,9 @@ std::vector<AiCandidate> candidates(entt::registry& registry, entt::entity unit)
                 continue;
             }
             for (const entt::entity target : targets) {
+                if (TypeHelper::effectiveness(registry, pool.moves[i], target) == 0.f) {
+                    continue; // sans effet : ce n'est pas une attaque
+                }
                 const sf::Vector2i to = registry.get<TileInfo>(registry.get<PokemonInfo>(target).tile).pos;
                 const int d = RangeHelper::distance(from, to);
                 if (d >= move.rangeMin && d <= move.rangeMax) {

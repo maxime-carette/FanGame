@@ -26,8 +26,9 @@ constexpr float kStatsTop = 134.f;
 constexpr float kMovesLine = 208.f;
 constexpr float kMovesTitle = 214.f;
 constexpr float kMovesTop = 244.f;
-constexpr float kSlotHeight = 68.f;
+constexpr float kSlotHeight = 76.f;
 constexpr float kSlotGap = 8.f;
+constexpr float kIconGap = 4.f;
 constexpr float kButtonsGap = 14.f; // de chaque cote du separateur
 constexpr float kButtonHeight = 34.f;
 constexpr float kCancelWidth = 178.f;
@@ -41,6 +42,12 @@ std::string rangeLabel(const MoveInfo& move)
 {
     return move.rangeMin == move.rangeMax ? std::to_string(move.rangeMin)
                                           : std::to_string(move.rangeMin) + "-" + std::to_string(move.rangeMax);
+}
+
+void typeIcon(entt::registry& registry, const Canvas& c, PokemonType type, sf::Vector2f pos)
+{
+    const auto i = static_cast<std::size_t>(type);
+    icon(c, registry.ctx().get<TypeIcons>().types[i], registry.ctx().get<TypeChart>().names[i], pos);
 }
 
 } // namespace
@@ -145,7 +152,11 @@ void PokemonCombatInfo::drawIdentity(const Canvas& c) const
     text(c, "Niv. " + std::to_string(info.level), {x, pos.y + 28.f}, 14, kDimTextColor);
     text(c, ally_ ? "Allié" : "Ennemi", {x + 64.f, pos.y + 28.f}, 14, side);
     if (registry_.all_of<HasActed>(pokemon_)) {
-        text(c, "A déjà joué", {x, pos.y + 50.f}, 14, kDimTextColor);
+        textRight(c, "A joué", {left() + kContentWidth, pos.y + 28.f}, 14, kDimTextColor);
+    }
+    const auto& types = registry_.get<PokemonTypes>(pokemon_);
+    for (int i = 0; i < types.count; ++i) {
+        typeIcon(registry_, c, types.types[i], {x + static_cast<float>(i) * (kIconSize.x + kIconGap), pos.y + 52.f});
     }
 }
 
@@ -195,13 +206,19 @@ void PokemonCombatInfo::drawMoves(const Canvas& c) const
         const float x = box.position.x + 12.f;
         const float right = box.position.x + box.size.x - 8.f;
         const float y = box.position.y;
-        text(c, fitText(c.font, move.name, 16, 172.f), {x, y + 5.f}, 16, empty ? kDimTextColor : kTextColor);
-        textRight(c, physical ? "Physique" : "Spéciale", {right, y + 7.f}, 13, kind);
-        text(c, "Puissance " + std::to_string(move.power), {x, y + 28.f}, 13, dim);
-        textRight(c, "Précision " + std::to_string(move.accuracy), {right, y + 28.f}, 13, dim);
-        text(c, "PP " + std::to_string(move.pp) + " / " + std::to_string(move.maxPp), {x, y + 46.f}, 13,
+        // Ligne 1 : nom, type, categorie
+        const auto& icons = registry_.ctx().get<TypeIcons>();
+        const float categoryX = right - kIconSize.x;
+        const float typeX = categoryX - kIconGap - kIconSize.x;
+        text(c, fitText(c.font, move.name, 16, typeX - kIconGap - x), {x, y + 8.f}, 16,
+             empty ? kDimTextColor : kTextColor);
+        typeIcon(registry_, c, move.type, {typeX, y + 5.f});
+        icon(c, physical ? icons.physical : icons.special, physical ? "Physique" : "Spéciale", {categoryX, y + 5.f});
+        text(c, "Puissance " + std::to_string(move.power), {x, y + 36.f}, 13, dim);
+        textRight(c, "Précision " + std::to_string(move.accuracy), {right, y + 36.f}, 13, dim);
+        text(c, "PP " + std::to_string(move.pp) + " / " + std::to_string(move.maxPp), {x, y + 54.f}, 13,
              empty ? kEnemyColor : dim);
-        textRight(c, "Portée " + rangeLabel(move), {right, y + 46.f}, 13, dim);
+        textRight(c, "Portée " + rangeLabel(move), {right, y + 54.f}, 13, dim);
     }
 }
 

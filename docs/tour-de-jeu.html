@@ -193,17 +193,22 @@
     le deuxième (ou <code>Accept</code> sur le bouton Attaquer) lance l'attaque. Rapide, et pas d'attaque par erreur.</p>
   <figure>
     <img src="apercu_combat.png" alt="Prévision de combat">
-    <figcaption>Ouisticram déplacé, Flammèche équipée (portée 1-2), Ratentif ciblé : 6 dégâts, pas de riposte
+    <figcaption>Ouisticram déplacé, Flammèche équipée (portée 1-2), Ratentif ciblé : 9 dégâts, pas de riposte
       (Ratentif n'a que des attaques au contact).</figcaption>
   </figure>
 
   <!-- ===================================================================== -->
   <h2><span class="step-no">5</span>Le calcul des dégâts</h2>
   <div class="formula">
-    dégâts = max(1, <span class="hl">A</span> + bonus case attaquant + puissance / 10
-    − (<span class="hl">D</span> + bonus case défenseur))
+    base = ((2 × niveau / 5 + 2) × puissance × <span class="hl">A</span> / <span class="hl">D</span>) / 50 + 2<br>
+    dégâts = base × 1,5 (attaque du type du pokémon) × efficacité
   </div>
+  <p>C'est la formule des jeux Pokémon, sans hasard ni coup critique : la prévision est donc exacte. On arrondit en
+    dessous à chaque étape.</p>
   <ul>
+    <li><b>Efficacité</b> : une case du tableau <code>TypeChart</code> (type de l'attaque × type du défenseur), lu au
+      lancement dans <code>res/data/types.json</code>. Avec deux types, on multiplie : ×4, ×2, ×1, ×0,5 ou ×0,25.
+      Si un type est immunisé : <b>0 dégât</b>, et l'IA ne propose pas cette attaque. Sinon, 1 minimum.</li>
     <li>Attaque <b>physique</b> : A = Attaque, D = Défense. Attaque <b>spéciale</b> : A = Att. spé., D = Déf. spé.</li>
     <li>Bonus de case (+2) : case Attaque pour une attaque physique, case Att. spé. pour une spéciale, case Défenses
       pour le défenseur.</li>
@@ -211,16 +216,17 @@
   </ul>
   <div class="card">
     <b>Exemple</b> : Évoli (Attaque 10) utilise Charge (puissance 40) sur un Ratentif niveau 4 (Défense 8, 17 PV).<br>
-    10 + 40 / 10 − 8 = <b>6 dégâts</b> → Ratentif passe à 11 PV. Il survit et Évoli est à portée de sa Charge équipée :
-    il <b>riposte</b> 9 + 4 − 10 = <b>3 dégâts</b> → Évoli passe à 17 PV.
+    (4 × 40 × 10 / 8) / 50 + 2 = 6, puis × 1,5 (Évoli et Charge sont Normal) = <b>9 dégâts</b> → Ratentif passe à 8 PV. Il survit et Évoli est à portée de sa Charge équipée :
+    il <b>riposte</b> (3 × 40 × 9 / 10) / 50 + 2 = 4, × 1,5 = <b>6 dégâts</b> → Évoli passe à 14 PV.<br>
+    <b>Super efficace</b> : Gobou, Pistolet à O sur Racaillou (Roche / Sol) : 6 × 1,5 × 4 = <b>36 dégâts</b>.
   </div>
   <p>Les valeurs d'équilibrage sont regroupées dans <code>include/pe/CombatRules.hpp</code> :</p>
   <table>
     <tr><th>Constante</th><th>Valeur</th><th>Rôle</th></tr>
-    <tr><td><code>kPowerDivisor</code></td><td>10</td><td>la puissance compte pour puissance / 10</td></tr>
+    <tr><td><code>kSameTypeBonus</code></td><td>1,5</td><td>attaque du même type que le pokémon</td></tr>
     <tr><td><code>kTileBonus</code></td><td>2</td><td>bonus des cases Attaque, Att. spé., Défenses</td></tr>
     <tr><td><code>kHealPercent</code></td><td>10</td><td>% des PV max rendus par une case Soin en début de phase</td></tr>
-    <tr><td><code>kMinDamage</code></td><td>1</td><td>dégâts minimum</td></tr>
+    <tr><td><code>kMinDamage</code></td><td>1</td><td>dégâts minimum (sauf attaque sans effet : 0)</td></tr>
   </table>
 
   <!-- ===================================================================== -->
@@ -322,7 +328,7 @@
   </table>
   <p>Exemple : un Racaillou (Jet-Pierres, portée 1–2) veut taper Gobou, qui riposte au contact. Le <code>guard</code>
     tape <b>à 2 cases</b> (pas de riposte) ; la <code>brute</code> se colle à lui <b>sur la case Attaque</b> pour faire
-    2 dégâts de plus, la riposte lui coûtant peu. Les tests vérifient exactement ce cas.</p>
+    plus de dégâts, la riposte lui coûtant peu. Les tests vérifient exactement ce cas.</p>
 
   <h3>Les drapeaux</h3>
   <ul>

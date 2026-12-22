@@ -3,6 +3,7 @@
 #include "pe/Resources.hpp"
 
 #include <SFML/Graphics/RectangleShape.hpp>
+#include <SFML/Graphics/Sprite.hpp>
 #include <SFML/Graphics/Text.hpp>
 #include <SFML/Graphics/VertexArray.hpp>
 
@@ -151,6 +152,17 @@ std::string fitText(const sf::Font* font, const std::string& utf8, unsigned size
         }
     }
     return encode(shown + "...");
+}
+
+void icon(const Canvas& c, const sf::Texture* texture, const std::string& label, sf::Vector2f pos)
+{
+    if (!texture) {
+        textCenter(c, fitText(c.font, label, 13, kIconSize.x), sf::FloatRect(pos, kIconSize), 13);
+        return;
+    }
+    sf::Sprite sprite(*texture);
+    sprite.setPosition(pos);
+    c.target.draw(sprite);
 }
 
 void hpBar(const Canvas& c, sf::Vector2f pos, int hp, int maxHp)

@@ -88,6 +88,7 @@
     <ul class="comp-list" id="comp-list">
       <li class="sep">toujours là</li>
       <li><a href="#info"><span>PokemonInfo</span></a></li>
+      <li><a href="#types"><span>PokemonTypes</span></a></li>
       <li><a href="#stats"><span>PokemonStats</span></a></li>
       <li><a href="#moves"><span>PokemonMovePool</span><span>+4</span></a></li>
       <li><a href="#portrait"><span>PokemonPortrait</span></a></li>
@@ -137,6 +138,13 @@
     </section>
 
     <!-- ---------------------------------------------------------------- -->
+    <section class="comp" id="types" data-expr="Normal" data-anim="idle">
+      <h2><code>PokemonTypes</code><span class="tag">toujours</span></h2>
+      <p>Son ou ses types (1 ou 2), copiés de <code>pokemon.json</code>. Une attaque de son type fait ×1,5 ; les
+        faiblesses et résistances viennent du tableau <code>TypeChart</code>. Évoli : Normal.</p>
+    </section>
+
+    <!-- ---------------------------------------------------------------- -->
     <section class="comp" id="stats" data-expr="Determined" data-anim="idle">
       <h2><code>PokemonStats</code><span class="tag">toujours</span></h2>
       <p>Les stats <b>réelles</b> du pokémon, calculées à sa création à partir des stats de base de l'espèce et de son
@@ -166,11 +174,11 @@ autres stats = 2 × base × niveau / 100 + 5</pre>
     <span class="k">int</span> equipped;                       <span class="c">// l'attaque équipée (index)</span>
 };</pre>
       <table>
-        <tr><th>#</th><th>MoveInfo</th><th>Cat.</th><th>Puiss.</th><th>Préc.</th><th>PP</th><th>Portée</th></tr>
-        <tr><td>0 ★</td><td>Charge</td><td>physique</td><td>40</td><td>100</td><td>35</td><td>1</td></tr>
-        <tr><td>1</td><td>Vive-Attaque</td><td>physique</td><td>40</td><td>100</td><td>30</td><td>1</td></tr>
-        <tr><td>2</td><td>Météores</td><td>spéciale</td><td>60</td><td>100</td><td>20</td><td>1-2</td></tr>
-        <tr><td>3</td><td>Morsure</td><td>physique</td><td>60</td><td>100</td><td>25</td><td>1</td></tr>
+        <tr><th>#</th><th>MoveInfo</th><th>Type</th><th>Cat.</th><th>Puiss.</th><th>Préc.</th><th>PP</th><th>Portée</th></tr>
+        <tr><td>0 ★</td><td>Charge</td><td>Normal</td><td>physique</td><td>40</td><td>100</td><td>35</td><td>1</td></tr>
+        <tr><td>1</td><td>Vive-Attaque</td><td>Normal</td><td>physique</td><td>40</td><td>100</td><td>30</td><td>1</td></tr>
+        <tr><td>2</td><td>Météores</td><td>Normal</td><td>spéciale</td><td>60</td><td>100</td><td>20</td><td>1-2</td></tr>
+        <tr><td>3</td><td>Morsure</td><td>Ténèbres</td><td>physique</td><td>60</td><td>100</td><td>25</td><td>1</td></tr>
       </table>
       <p>★ <b>L'attaque équipée</b> (l'arme de Fire Emblem) : c'est elle qui fixe la portée rouge, qui est utilisée pour
         attaquer, et avec laquelle le pokémon <b>riposte</b> quand on l'attaque. On la change en cliquant sur une attaque

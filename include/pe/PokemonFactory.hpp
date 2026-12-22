@@ -4,7 +4,7 @@
 
 namespace pe::PokemonFactory {
 
-// Cree l'entite pokemon (PokemonInfo, PokemonStats, Animator, PokemonPortrait, PokemonMovePool)
+// Cree l'entite pokemon (PokemonInfo, PokemonTypes, PokemonStats, Animator, PokemonPortrait, PokemonMovePool)
 // et une entite par attaque, depuis la GameDatabase en ctx.
 entt::entity createPokemon(entt::registry& registry, int id, int level);
 

@@ -1,48 +1,48 @@
 {
   "133": {
-    "name": "Évoli", "type": "normal",
+    "name": "Évoli", "types": ["normal"],
     "base": { "hp": 55, "atk": 55, "def": 50, "spAtk": 45, "spDef": 65, "speed": 55 },
     "movePoints": 5,
     "moves": ["tackle", "quick_attack", "swift", "bite"]
   },
   "258": {
-    "name": "Gobou", "type": "water",
+    "name": "Gobou", "types": ["water"],
     "base": { "hp": 50, "atk": 70, "def": 50, "spAtk": 50, "spDef": 50, "speed": 40 },
     "movePoints": 4,
     "moves": ["tackle", "water_gun", "mud_slap"]
   },
   "390": {
-    "name": "Ouisticram", "type": "fire",
+    "name": "Ouisticram", "types": ["fire"],
     "base": { "hp": 44, "atk": 58, "def": 44, "spAtk": 58, "spDef": 44, "speed": 61 },
     "movePoints": 6,
     "moves": ["scratch", "ember", "mach_punch"]
   },
   "722": {
-    "name": "Brindibou", "type": "grass",
+    "name": "Brindibou", "types": ["grass", "flying"],
     "base": { "hp": 68, "atk": 55, "def": 55, "spAtk": 50, "spDef": 50, "speed": 42 },
     "movePoints": 5,
     "moves": ["tackle", "leafage", "peck", "astonish"]
   },
   "504": {
-    "name": "Ratentif", "type": "normal",
+    "name": "Ratentif", "types": ["normal"],
     "base": { "hp": 45, "atk": 55, "def": 39, "spAtk": 35, "spDef": 39, "speed": 42 },
     "movePoints": 4,
     "moves": ["tackle", "bite"]
   },
   "294": {
-    "name": "Ramboum", "type": "normal",
+    "name": "Ramboum", "types": ["normal"],
     "base": { "hp": 84, "atk": 71, "def": 43, "spAtk": 71, "spDef": 43, "speed": 48 },
     "movePoints": 4,
     "moves": ["tackle", "astonish", "bite"]
   },
   "74": {
-    "name": "Racaillou", "type": "rock",
+    "name": "Racaillou", "types": ["rock", "ground"],
     "base": { "hp": 40, "atk": 80, "def": 100, "spAtk": 30, "spDef": 30, "speed": 20 },
     "movePoints": 3,
     "moves": ["tackle", "rock_throw"]
   },
   "246": {
-    "name": "Embrylex", "type": "rock",
+    "name": "Embrylex", "types": ["rock", "ground"],
     "base": { "hp": 50, "atk": 64, "def": 50, "spAtk": 45, "spDef": 50, "speed": 41 },
     "movePoints": 4,
     "moves": ["tackle", "bite", "rock_throw"]

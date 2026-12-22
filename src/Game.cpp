@@ -19,6 +19,7 @@
 #include "pe/Renderer.hpp"
 #include "pe/Resources.hpp"
 #include "pe/ShakeHelper.hpp"
+#include "pe/TypeHelper.hpp"
 #include "pe/StageCommon.hpp"
 #include "pe/components/AnimationComponents.hpp"
 #include "pe/components/CinematicComponents.hpp"
@@ -213,6 +214,7 @@ void initData(entt::registry& registry)
 {
     auto& ctx = registry.ctx();
     ctx.emplace<GameDatabase>(loadDatabase("res/data/pokemon.json", "res/data/moves.json"));
+    ctx.emplace<TypeChart>(TypeHelper::loadChart("res/data/types.json")); // attaque x defenseur
     ctx.emplace<TextureCache>();
     ctx.emplace<StageResources>();
     CursorHelper::create(registry); // le curseur du jeu : une entite, jamais detruite
@@ -230,6 +232,7 @@ void initData(entt::registry& registry)
     ctx.emplace<RosterSnapshot>();
     Resources::loadUiFont(registry, "res/font");
     loadArrowSprites(registry);
+    TypeHelper::loadIcons(registry);
 }
 
 void initLibraries(entt::registry& registry, sf::RenderWindow& window)

@@ -16,7 +16,7 @@ struct BaseStats {
 struct SpeciesData {
     int id = 0;
     std::string name;
-    std::string type;
+    PokemonTypes types;             // 1 ou 2
     BaseStats base;
     int movePoints = 0;
     std::vector<std::string> moves; // 1 a 4 IDs d'attaque
@@ -25,6 +25,7 @@ struct SpeciesData {
 struct MoveData {
     std::string id;
     std::string name;
+    PokemonType type = PokemonType::Normal;
     MoveCategory category = MoveCategory::Physical;
     int power = 0;
     int accuracy = 100;

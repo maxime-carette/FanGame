@@ -111,6 +111,8 @@ pe::initLibraries(registry, window);
   <table class="ctx-table">
     <tr><th>Objet dans <code>ctx</code></th><th>Rôle</th><th>Durée de vie</th></tr>
     <tr><td>GameDatabase</td><td>Espèces (<code>pokemon.json</code>) et attaques (<code>moves.json</code>)</td><td>toute la partie</td></tr>
+    <tr><td>TypeChart</td><td>Le tableau type d'attaque × type du défenseur (<code>types.json</code>)</td><td>toute la partie</td></tr>
+    <tr><td>TypeIcons</td><td>Les icônes des types et des catégories (<code>res/ui/</code>)</td><td>toute la partie</td></tr>
     <tr><td>TextureCache</td><td>Chaque image chargée une seule fois (sprites, portraits)</td><td>toute la partie</td></tr>
     <tr><td>AnimationLibrary</td><td>Un catalogue d'animations par espèce, partagé</td><td>toute la partie</td></tr>
     <tr><td>UiResources</td><td>La police de l'interface (<code>res/font/</code>)</td><td>toute la partie</td></tr>
@@ -137,7 +139,7 @@ pe::initLibraries(registry, window);
       <span class="file-label">res/data/pokemon.json (extrait)</span>
 <pre>{
   <span class="s">"133"</span>: {
-    <span class="s">"name"</span>: <span class="s">"Évoli"</span>, <span class="s">"type"</span>: <span class="s">"normal"</span>,
+    <span class="s">"name"</span>: <span class="s">"Évoli"</span>, <span class="s">"types"</span>: [<span class="s">"normal"</span>],
     <span class="s">"base"</span>: { <span class="s">"hp"</span>: 55, <span class="s">"atk"</span>: 55, <span class="s">"def"</span>: 50,
               <span class="s">"spAtk"</span>: 45, <span class="s">"spDef"</span>: 65, <span class="s">"speed"</span>: 55 },
     <span class="s">"movePoints"</span>: 5,
@@ -148,18 +150,18 @@ pe::initLibraries(registry, window);
     <div>
       <span class="file-label">res/data/moves.json (extrait)</span>
 <pre>{
-  <span class="s">"tackle"</span>: { <span class="s">"name"</span>: <span class="s">"Charge"</span>,
+  <span class="s">"tackle"</span>: { <span class="s">"name"</span>: <span class="s">"Charge"</span>, <span class="s">"type"</span>: <span class="s">"normal"</span>,
     <span class="s">"category"</span>: <span class="s">"physical"</span>, <span class="s">"power"</span>: 40,
     <span class="s">"accuracy"</span>: 100, <span class="s">"pp"</span>: 35,
     <span class="s">"rangeMin"</span>: 1, <span class="s">"rangeMax"</span>: 1 },
-  <span class="s">"swift"</span>: { <span class="s">"name"</span>: <span class="s">"Météores"</span>,
+  <span class="s">"swift"</span>: { <span class="s">"name"</span>: <span class="s">"Météores"</span>, <span class="s">"type"</span>: <span class="s">"normal"</span>,
     <span class="s">"category"</span>: <span class="s">"special"</span>, <span class="s">"power"</span>: 60,
     <span class="s">"accuracy"</span>: 100, <span class="s">"pp"</span>: 20,
     <span class="s">"rangeMin"</span>: 1, <span class="s">"rangeMax"</span>: 2 }
 }</pre>
     </div>
   </div>
-  <p>Le chargement refuse les erreurs avec un message clair : attaque inconnue, plus de 4 attaques, catégorie autre que
+  <p>Le chargement refuse les erreurs avec un message clair : attaque inconnue, plus de 4 attaques, type inconnu, plus de 2 types, catégorie autre que
     <code>physical</code> / <code>special</code>, portée invalide. Le jeu s'arrête plutôt que de démarrer avec des données fausses.</p>
 
   <!-- ===================================================================== -->
@@ -454,7 +456,7 @@ terrain
   <h2>Où sont les fichiers</h2>
   <table>
     <tr><th>Dossier</th><th>Contenu</th></tr>
-    <tr><td><code>res/data/</code></td><td><code>pokemon.json</code>, <code>moves.json</code>, <code>new_game.json</code></td></tr>
+    <tr><td><code>res/data/</code></td><td><code>pokemon.json</code>, <code>moves.json</code>, <code>types.json</code> (faiblesses, résistances, immunités), <code>new_game.json</code></td></tr>
     <tr><td><code>res/pokemon/XXXX/</code></td><td>portrait (planche d'expressions) et <code>sprite/</code> (animations + <code>AnimData.xml</code>), XXXX = numéro de Pokédex</td></tr>
     <tr><td><code>res/stage/XX/</code></td><td><code>map.json</code> (avec son <code>"type"</code>), <code>background.png</code>, <code>background.pmdmap</code> ; <code>01_intro</code> = la cinématique d'entrée du stage 1 (la grotte), <code>01</code> = son combat (Ramboum et 3 Racaillou) ; <code>test_intro</code> et <code>test_combat</code> ne servent qu'aux tests</td></tr>
     <tr><td><code>res/font/</code></td><td>la police de l'interface</td></tr>

@@ -41,6 +41,8 @@ entt::entity createPokemon(entt::registry& registry, int id, int level)
     const auto entity = registry.create();
     registry.emplace<PokemonInfo>(entity, id, species.name, level, 0, species.movePoints, entt::null);
 
+    registry.emplace<PokemonTypes>(entity, species.types);
+
     PokemonStats stats;
     stats.maxHp = hpAtLevel(species.base.hp, level);
     stats.hp = stats.maxHp;
@@ -62,7 +64,7 @@ entt::entity createPokemon(entt::registry& registry, int id, int level)
         const MoveData& data = db.moves.at(moveId);
         const auto move = registry.create();
         registry.emplace<MoveInfo>(move, data.name, data.pp, data.pp, data.power, data.category,
-                                   data.accuracy, data.rangeMin, data.rangeMax);
+                                   data.accuracy, data.rangeMin, data.rangeMax, data.type);
         pool.moves[pool.count++] = move;
     }
     registry.emplace<PokemonMovePool>(entity, pool);

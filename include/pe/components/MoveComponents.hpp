@@ -1,5 +1,7 @@
 #pragma once
 
+#include "pe/components/TypeComponents.hpp"
+
 #include <string>
 
 namespace pe {
@@ -16,6 +18,7 @@ struct MoveInfo {
     int accuracy = 100;   // chance de s'executer, 0-100
     int rangeMin = 1;     // distance Manhattan
     int rangeMax = 1;
+    PokemonType type = PokemonType::Normal;
 };
 
 } // namespace pe

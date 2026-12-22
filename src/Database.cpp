@@ -1,5 +1,7 @@
 #include "pe/Database.hpp"
 
+#include "pe/TypeHelper.hpp"
+
 #include <nlohmann/json.hpp>
 
 #include <fstream>
@@ -22,6 +24,16 @@ nlohmann::json readJson(const std::filesystem::path& path)
     }
 }
 
+// Un type, avec dans l'erreur qui le demande.
+PokemonType readType(const nlohmann::json& id, const std::string& owner)
+{
+    try {
+        return TypeHelper::fromId(id.get<std::string>());
+    } catch (const std::runtime_error& e) {
+        throw std::runtime_error(owner + " : " + e.what());
+    }
+}
+
 } // namespace
 
 GameDatabase loadDatabase(const std::filesystem::path& pokemonJson, const std::filesystem::path& movesJson)
@@ -38,6 +50,7 @@ GameDatabase loadDatabase(const std::filesystem::path& pokemonJson, const std::f
             MoveData move;
             move.id = key;
             move.name = m.at("name").get<std::string>();
+            move.type = readType(m.at("type"), "attaque '" + key + "'");
             const auto category = m.at("category").get<std::string>();
             if (category == "physical") {
                 move.category = MoveCategory::Physical;
@@ -62,7 +75,13 @@ GameDatabase loadDatabase(const std::filesystem::path& pokemonJson, const std::f
             SpeciesData species;
             species.id = std::stoi(key);
             species.name = p.at("name").get<std::string>();
-            species.type = p.value("type", "");
+            const auto& types = p.at("types");
+            if (!types.is_array() || types.empty() || types.size() > species.types.types.size()) {
+                throw std::runtime_error("pokemon " + key + " : il faut 1 ou 2 types");
+            }
+            for (const auto& type : types) {
+                species.types.types[species.types.count++] = readType(type, "pokemon " + key);
+            }
             const auto& b = p.at("base");
             species.base = {b.at("hp").get<int>(),    b.at("atk").get<int>(),   b.at("def").get<int>(),
                             b.at("spAtk").get<int>(), b.at("spDef").get<int>(), b.at("speed").get<int>()};

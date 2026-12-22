@@ -4,6 +4,7 @@
 #include "pe/CombatRules.hpp"
 #include "pe/PortraitHelper.hpp"
 #include "pe/RangeHelper.hpp"
+#include "pe/TypeHelper.hpp"
 #include "pe/components/ActionComponents.hpp"
 #include "pe/components/MapComponents.hpp"
 #include "pe/components/MoveComponents.hpp"
@@ -96,6 +97,10 @@ bool inRange(entt::registry& registry, entt::entity attacker, entt::entity move,
 
 int damage(entt::registry& registry, entt::entity attacker, entt::entity move, entt::entity defender)
 {
+    const float effectiveness = TypeHelper::effectiveness(registry, move, defender);
+    if (effectiveness == 0.f) {
+        return 0;
+    }
     const auto& info = registry.get<MoveInfo>(move);
     const auto& a = registry.get<PokemonStats>(attacker);
     const auto& d = registry.get<PokemonStats>(defender);
@@ -112,7 +117,13 @@ int damage(entt::registry& registry, entt::entity attacker, entt::entity move, e
         defense += CombatRules::kTileBonus;
     }
 
-    return std::max(CombatRules::kMinDamage, attack + info.power / CombatRules::kPowerDivisor - defense);
+    const int level = registry.get<PokemonInfo>(attacker).level;
+    int result = (2 * level / 5 + 2) * info.power * attack / std::max(1, defense) / 50 + 2;
+    if (TypeHelper::sameType(registry, attacker, move)) {
+        result = static_cast<int>(static_cast<float>(result) * CombatRules::kSameTypeBonus);
+    }
+    result = static_cast<int>(static_cast<float>(result) * effectiveness);
+    return std::max(CombatRules::kMinDamage, result);
 }
 
 int hitChance(entt::registry& registry, entt::entity /*attacker*/, entt::entity move, entt::entity /*defender*/)

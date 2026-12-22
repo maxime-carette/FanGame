@@ -1028,3 +1028,13 @@ while (window.isOpen()) {
 - Ouverture : `"opening"` dans map.json (3 arrêts maximum), zoom de départ 2,5, `Accept` la passe, pas rejouée après « Recommencer » (`StageState::skipOpening`).
 - Cinématiques : commandes `camera` et `cameraFollow`.
 - Événement `Pan` (clic droit glissé, stick droit) : `RightDrag` sépare le clic du glissement, `CameraHelper::pan` range la demande, `CameraHelper::update` l'applique.
+
+---
+
+# Étape 13 — Les types (fait)
+
+- `PokemonType` (18), `PokemonTypes` (1 ou 2 par pokémon), `MoveInfo::type`, `TypeHelper`.
+- `TypeChart` en ctx : `multiplier[attaque][défenseur]`, lu au lancement dans `res/data/types.json` (écrit du côté du défenseur).
+- Dégâts : formule des jeux, x1,5 pour une attaque de son type, x efficacité ; 0 si sans effet, sinon 1 minimum. Remplace la soustraction des étapes précédentes. Ni hasard ni critique.
+- IA : une attaque sans effet n'est pas proposée.
+- Fiche : icônes de type (`res/ui/types`) et de catégorie (`res/ui/categories`), attaques de 76 px. Prévision inchangée.

@@ -1,0 +1,110 @@
+{
+  "normal": {
+    "name": "Normal",
+    "weaknesses": ["fighting"],
+    "resistances": [],
+    "immunities": ["ghost"]
+  },
+  "fighting": {
+    "name": "Combat",
+    "weaknesses": ["flying", "psychic", "fairy"],
+    "resistances": ["rock", "bug", "dark"],
+    "immunities": []
+  },
+  "flying": {
+    "name": "Vol",
+    "weaknesses": ["rock", "electric", "ice"],
+    "resistances": ["fighting", "bug", "grass"],
+    "immunities": ["ground"]
+  },
+  "poison": {
+    "name": "Poison",
+    "weaknesses": ["ground", "psychic"],
+    "resistances": ["fighting", "poison", "bug", "grass", "fairy"],
+    "immunities": []
+  },
+  "ground": {
+    "name": "Sol",
+    "weaknesses": ["water", "grass", "ice"],
+    "resistances": ["poison", "rock"],
+    "immunities": ["electric"]
+  },
+  "rock": {
+    "name": "Roche",
+    "weaknesses": ["fighting", "ground", "steel", "water", "grass"],
+    "resistances": ["normal", "flying", "poison", "fire"],
+    "immunities": []
+  },
+  "bug": {
+    "name": "Insecte",
+    "weaknesses": ["flying", "rock", "fire"],
+    "resistances": ["fighting", "ground", "grass"],
+    "immunities": []
+  },
+  "ghost": {
+    "name": "Spectre",
+    "weaknesses": ["ghost", "dark"],
+    "resistances": ["poison", "bug"],
+    "immunities": ["normal", "fighting"]
+  },
+  "steel": {
+    "name": "Acier",
+    "weaknesses": ["fighting", "ground", "fire"],
+    "resistances": ["normal", "flying", "rock", "bug", "steel", "grass", "psychic", "ice", "dragon", "fairy"],
+    "immunities": ["poison"]
+  },
+  "fire": {
+    "name": "Feu",
+    "weaknesses": ["ground", "rock", "water"],
+    "resistances": ["bug", "steel", "fire", "grass", "ice", "fairy"],
+    "immunities": []
+  },
+  "water": {
+    "name": "Eau",
+    "weaknesses": ["grass", "electric"],
+    "resistances": ["steel", "fire", "water", "ice"],
+    "immunities": []
+  },
+  "grass": {
+    "name": "Plante",
+    "weaknesses": ["flying", "poison", "bug", "fire", "ice"],
+    "resistances": ["ground", "water", "grass", "electric"],
+    "immunities": []
+  },
+  "electric": {
+    "name": "Électrik",
+    "weaknesses": ["ground"],
+    "resistances": ["flying", "steel", "electric"],
+    "immunities": []
+  },
+  "psychic": {
+    "name": "Psy",
+    "weaknesses": ["bug", "ghost", "dark"],
+    "resistances": ["fighting", "psychic"],
+    "immunities": []
+  },
+  "ice": {
+    "name": "Glace",
+    "weaknesses": ["fighting", "rock", "steel", "fire"],
+    "resistances": ["ice"],
+    "immunities": []
+  },
+  "dragon": {
+    "name": "Dragon",
+    "weaknesses": ["ice", "dragon", "fairy"],
+    "resistances": ["fire", "water", "grass", "electric"],
+    "immunities": []
+  },
+  "dark": {
+    "name": "Ténèbres",
+    "weaknesses": ["fighting", "bug", "fairy"],
+    "resistances": ["ghost", "dark"],
+    "immunities": ["psychic"]
+  },
+  "fairy": {
+    "name": "Fée",
+    "weaknesses": ["poison", "steel"],
+    "resistances": ["fighting", "bug", "dark"],
+    "immunities": ["dragon"]
+  }
+}

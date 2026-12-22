@@ -98,7 +98,8 @@ add_library(pe_core STATIC
     src/RangeHelper.cpp
     src/Renderer.cpp
     src/Resources.cpp
-    src/StageCommon.cpp)
+    src/StageCommon.cpp
+    src/TypeHelper.cpp)
 
 target_include_directories(pe_core PUBLIC include)
 target_link_libraries(pe_core PUBLIC

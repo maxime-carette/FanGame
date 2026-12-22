@@ -15,7 +15,9 @@ void ensureUsableEquipped(entt::registry& registry, entt::entity pokemon);
 // Le defenseur est-il a portee de `move` depuis la case actuelle de l'attaquant ?
 bool inRange(entt::registry& registry, entt::entity attacker, entt::entity move, entt::entity defender);
 
-// Degats = max(1, A + bonus case A + puissance/10 - (D + bonus case D)), sans hasard.
+// Formule des jeux Pokemon, sans hasard ni coup critique (A et D : bonus de case compris) :
+//   base   = ((2 x niveau / 5 + 2) x puissance x A / D) / 50 + 2, arrondi en dessous a chaque etape
+//   degats = base x 1.5 si l'attaque est du type de l'attaquant, x efficacite (TypeHelper). 1 minimum, 0 si sans effet.
 // Physique : Attaque contre Defense. Speciale : Att. spe. contre Def. spe.
 int damage(entt::registry& registry, entt::entity attacker, entt::entity move, entt::entity defender);
 

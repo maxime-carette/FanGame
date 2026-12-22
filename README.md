@@ -74,6 +74,7 @@ Le détail est dans la partie « Les entrées » de [docs/architecture.html](doc
 - Valider sur un de tes pokémon (ombre bleue) : il est sélectionné (fiche à gauche). Bleu = déplacement, rouge = portée de l'attaque équipée.
 - Valider sur une attaque dans sa fiche : elle devient l'attaque équipée (utilisée aussi pour riposter).
 - Valider sur une case bleue : il s'y déplace (il peut encore attaquer). Annuler (ou bouton Annuler déplacement) : revenir avant le déplacement.
+- Types : comme dans les jeux Pokémon. Une attaque du type de ton pokémon fait x1,5, puis x4, x2, x0,5, x0,25 ou 0 selon les types de la cible (`res/data/types.json`).
 - Curseur sur un ennemi à portée : prévision du combat en bas de la carte. 1re validation sur l'ennemi : il devient la cible ;
   2e validation (ou bouton Attaquer) : attaque. Annuler : retirer la cible.
 - Bouton Passer, ou valider sur ton pokémon sélectionné : il passe son tour (grisé).

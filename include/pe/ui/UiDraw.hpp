@@ -55,6 +55,10 @@ std::string fitText(const sf::Font* font, const std::string& utf8, unsigned size
 // A 0 PV, "KO" est ecrit sur la barre vide.
 void hpBar(const Canvas& c, sf::Vector2f pos, int hp, int maxHp);
 
+// Une icone a sa taille exacte (kIconSize), ou `label` en texte si l'image manque.
+inline constexpr sf::Vector2f kIconSize{64.f, 28.f};
+void icon(const Canvas& c, const sf::Texture* texture, const std::string& label, sf::Vector2f pos);
+
 // Debug : "Case (5, 8)      Sol". Rien si la case n'existe pas.
 void tileLine(const Canvas& c, entt::registry& registry, entt::entity tile, sf::Vector2f pos, float width);
 
