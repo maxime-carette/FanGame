@@ -14,6 +14,7 @@ struct CameraInfo {
     float zoom = 2.f;             // 2 = une tuile de 24 px fait 48 px a l'ecran
     float minZoom = 1.f;
     float maxZoom = 4.f;
+    sf::Vector2f pan;             // demande du joueur (Pan), en pixels d'ecran ; appliquee par CameraHelper::update
     float edgeTime = 0.f;         // depuis combien de temps le curseur est dans la bande du bord
 };
 

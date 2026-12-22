@@ -9,9 +9,10 @@ namespace pe {
 struct InputEvent {
     enum class Type {
         Accept,      // valider : clic gauche, Entree, Espace, A
-        Cancel,      // annuler : clic droit, Echap, Retour arriere, B
+        Cancel,      // annuler : clic droit (sans glisser), Echap, Retour arriere, B
         CursorMove,  // le curseur a bouge : souris, fleches, croix ou stick gauche
         Zoom,        // molette, + / -, gachettes
+        Pan,         // deplacer la camera : clic droit maintenu et glisse, stick droit
         ToggleDebug, // grille de debug : F1, View
         Quit,        // la fenetre est fermee
     };
@@ -19,6 +20,7 @@ struct InputEvent {
     Type type = Type::Accept;
     sf::Vector2i position; // CursorMove : nouvelle position du curseur (pixels de la fenetre)
     float zoom = 0.f;      // Zoom : nombre de crans (+ = rapprocher)
+    sf::Vector2f pan;      // Pan : deplacement de la camera (pixels d'ecran)
 };
 
 } // namespace pe

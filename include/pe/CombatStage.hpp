@@ -15,7 +15,7 @@ namespace pe::CombatStage {
 // Bonus, nos pokemon sur les spawns, ennemis, conditions de fin, phase joueur tour 1, ouverture (camera).
 void load(entt::registry& registry, const std::vector<entt::entity>& roster, const nlohmann::json& json);
 
-// Accept (panneau ou carte, la ou est le curseur ; passe l'ouverture), Cancel, Zoom. Le reste est commun.
+// Accept (panneau ou carte, la ou est le curseur ; passe l'ouverture), Cancel, Zoom, Pan. Le reste est commun.
 void handleEvent(entt::registry& registry, sf::Vector2u windowSize, const InputEvent& event);
 
 // Defilement par les bords (fenetre active seulement), arrivees de marche, phases, camera, survol, fleche, fin.

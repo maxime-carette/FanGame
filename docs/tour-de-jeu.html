@@ -71,7 +71,7 @@
   <p>Le jeu ne voit jamais un clic ni une touche : il reçoit nos événements (voir <a href="architecture.html#entrees">Les entrées</a>, partie 1). Le curseur ne contient <b>aucune règle</b>. <code>Cancel</code> (clic droit, Échap ou B) appelle <code>handleCancel</code>. Toutes ces
     entrées passent d'abord par <code>ActionStateHelper::inputEnabled</code> :</p>
 <pre>inputEnabled = phase joueur  &amp;&amp;  stage pas terminé  &amp;&amp;  !InputLock::isLocked(registry)</pre>
-  <p>Le zoom et le défilement suivent la même règle. Le survol marche toujours, sauf pendant un mouvement automatique de
+  <p>Le zoom, le défilement et le déplacement de la caméra (<code>Pan</code>) suivent la même règle. Le survol marche toujours, sauf pendant un mouvement automatique de
     la <a href="architecture.html#camera">caméra</a>.</p>
 
   <!-- ===================================================================== -->

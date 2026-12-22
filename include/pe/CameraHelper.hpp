@@ -16,7 +16,8 @@ entt::entity camera(entt::registry& registry);         // entt::null sans stage
 
 // --- A chaque image ---
 
-// Commun a tous les stages : avance le plan en cours (CameraPath) ou suit CameraFollow, puis borne a la carte.
+// Commun a tous les stages : avance le plan en cours (CameraPath), suit CameraFollow,
+// ou applique le deplacement demande par le joueur (pan) ; puis borne a la carte.
 void update(entt::registry& registry, sf::Vector2u windowSize, float dt);
 
 // Combat : defilement quand le curseur du jeu reste pres d'un bord de la zone de carte.
@@ -25,6 +26,10 @@ void scrollAtEdges(entt::registry& registry, sf::Vector2u windowSize, float dt);
 
 // delta > 0 : zoom avant (evenement Zoom).
 void zoomAt(entt::registry& registry, float delta);
+
+// Le joueur deplace la camera (evenement Pan, pixels d'ecran). Applique au prochain update.
+// Meme nul, il suspend le defilement par les bords : le joueur tient deja la camera.
+void pan(entt::registry& registry, sf::Vector2f offset);
 
 // --- Mouvements automatiques ---
 // Chaque fonction ajoute un plan a la file ; ils s'enchainent. Joueur et IA attendent la fin (InputLock).

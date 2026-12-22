@@ -53,6 +53,40 @@ sf::Vector2f clampToWindow(sf::Vector2f position, sf::Vector2u windowSize)
 
 } // namespace
 
+// --- Clic droit --------------------------------------------------------------------------------
+
+void RightDrag::press(sf::Vector2i position)
+{
+    held_ = true;
+    dragging_ = false;
+    start_ = last_ = now_ = position;
+}
+
+void RightDrag::move(sf::Vector2i position)
+{
+    if (!held_) {
+        return;
+    }
+    now_ = position;
+    if (sf::Vector2f(now_ - start_).length() > kThreshold) {
+        dragging_ = true; // le reste meme si on revient au point de depart
+    }
+}
+
+bool RightDrag::release()
+{
+    const bool click = held_ && !dragging_;
+    stop();
+    return click;
+}
+
+sf::Vector2f RightDrag::takePan()
+{
+    const sf::Vector2f pan(last_ - now_);
+    last_ = now_;
+    return pan;
+}
+
 // --- File ------------------------------------------------------------------------------------
 
 std::optional<InputEvent> InputManager::poll()
@@ -101,6 +135,7 @@ void InputManager::collect(sf::RenderWindow& window, float dt)
         if (event->is<sf::Event::Closed>()) {
             queue_.push_back(make(InputEvent::Type::Quit));
         } else if (const auto* moved = event->getIf<sf::Event::MouseMoved>()) {
+            rightDrag_.move(moved->position);
             // Ignore l'echo de sf::Mouse::setPosition (meme pixel) : on garderait sinon une position
             // arrondie, et un stick a peine incline ne ferait plus avancer le curseur.
             if (moved->position != lastSent_) {
@@ -111,8 +146,19 @@ void InputManager::collect(sf::RenderWindow& window, float dt)
             if (click->button == sf::Mouse::Button::Left) {
                 queue_.push_back(make(InputEvent::Type::Accept));
             } else if (click->button == sf::Mouse::Button::Right) {
-                queue_.push_back(make(InputEvent::Type::Cancel));
+                rightDrag_.press(click->position); // annuler ou deplacer la camera : on le saura plus tard
             }
+        } else if (const auto* released = event->getIf<sf::Event::MouseButtonReleased>()) {
+            if (released->button == sf::Mouse::Button::Right) {
+                if (rightDrag_.dragging()) {
+                    pushPan(rightDrag_.takePan()); // la fin du geste
+                }
+                if (rightDrag_.release()) {
+                    queue_.push_back(make(InputEvent::Type::Cancel));
+                }
+            }
+        } else if (event->is<sf::Event::FocusLost>()) {
+            rightDrag_.stop(); // le relachement ne nous parviendra pas
         } else if (const auto* wheel = event->getIf<sf::Event::MouseWheelScrolled>()) {
             InputEvent zoom = make(InputEvent::Type::Zoom);
             zoom.zoom = wheel->delta;
@@ -143,6 +189,34 @@ void InputManager::collect(sf::RenderWindow& window, float dt)
     if (window.hasFocus()) {
         collectDirections(window, dt);
         collectTriggers();
+        collectPan(dt);
+    }
+}
+
+void InputManager::pushPan(sf::Vector2f pan)
+{
+    InputEvent event = make(InputEvent::Type::Pan);
+    event.pan = pan;
+    queue_.push_back(event);
+}
+
+// Clic droit glisse et stick droit. Tant que le bouton est tenu, un Pan part a chaque image, meme nul :
+// la camera sait que le joueur la tient, et ne defile pas toute seule au bord.
+void InputManager::collectPan(float dt)
+{
+    if (rightDrag_.dragging()) {
+        pushPan(rightDrag_.takePan());
+    }
+    sf::Vector2f direction;
+    for (unsigned id = 0; id < sf::Joystick::Count; ++id) {
+        if (sf::Joystick::isConnected(id)) {
+            // Stick droit d'une manette Xbox sous Windows : axes U et V.
+            direction += stickDirection(sf::Joystick::getAxisPosition(id, sf::Joystick::Axis::U),
+                                        sf::Joystick::getAxisPosition(id, sf::Joystick::Axis::V));
+        }
+    }
+    if (direction != sf::Vector2f{}) {
+        pushPan(direction * kPanSpeed * dt);
     }
 }
 

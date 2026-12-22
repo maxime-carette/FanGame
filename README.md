@@ -61,9 +61,10 @@ Le jeu se joue au clavier, à la souris ou à la manette (Xbox), et on peut pass
 | Action | Clavier | Souris | Manette |
 |---|---|---|---|
 | Valider (`Accept`) | Entrée, Espace | clic gauche | A |
-| Annuler (`Cancel`) | Échap, Retour arrière | clic droit | B |
+| Annuler (`Cancel`) | Échap, Retour arrière | clic droit (sans glisser) | B |
 | Déplacer le curseur | flèches | mouvement | croix, stick gauche |
 | Zoom | + / − | molette | gâchettes RT / LT |
+| Déplacer la caméra (`Pan`) | — | clic droit maintenu et glissé | stick droit |
 | Grille de debug | F1 | — | View |
 
 Le détail est dans la partie « Les entrées » de [docs/architecture.html](docs/architecture.html).

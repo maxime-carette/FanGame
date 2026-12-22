@@ -191,7 +191,10 @@ void update(entt::registry& registry, sf::Vector2u windowSize, float dt)
         const sf::FloatRect area = pokemonArea(registry, follow->subject);
         const sf::Vector2f target = area.position + area.size / 2.f;
         info.center += (target - info.center) * std::min(1.f, CameraRules::kFollowSpeed * dt);
+    } else {
+        info.center += info.pan / info.zoom; // pixels d'ecran -> pixels de carte
     }
+    info.pan = {}; // applique, ou perdu si la camera bouge deja toute seule
     info.center = clampedCenter(registry, windowSize, info.center, info.zoom);
 }
 
@@ -234,6 +237,14 @@ void zoomAt(entt::registry& registry, float delta)
 {
     if (CameraInfo* info = findCamera(registry)) {
         info->zoom = std::clamp(info->zoom * std::pow(1.1f, delta), info->minZoom, info->maxZoom);
+    }
+}
+
+void pan(entt::registry& registry, sf::Vector2f offset)
+{
+    if (CameraInfo* info = findCamera(registry)) {
+        info->pan += offset; // plusieurs evenements possibles dans la meme image
+        info->edgeTime = 0.f;
     }
 }
 

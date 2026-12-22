@@ -2236,6 +2236,58 @@ static void testCamera(const fs::path& tmp)
     fullFrame(r, win);
     CHECK(info(r).edgeTime == 0.f);
 
+    // --- Pan : clic droit glisse, stick droit ---------------------------------------------------------
+    {
+        pe::RightDrag drag;
+        drag.press({100, 100});
+        drag.move({103, 102});
+        CHECK(!drag.dragging() && drag.release());                 // la main tremble : c'est un clic
+        drag.press({100, 100});
+        drag.move({120, 90});
+        CHECK(drag.dragging() && drag.takePan() == sf::Vector2f(-20.f, 10.f)); // la carte suit la main
+        CHECK(drag.takePan() == sf::Vector2f{});
+        drag.move({100, 100});
+        CHECK(drag.takePan() == sf::Vector2f(20.f, -10.f) && !drag.release()); // pas d'annulation
+        drag.move({300, 300});
+        CHECK(!drag.dragging());                                   // bouton relache : rien
+
+        auto sendPan = [&](sf::Vector2f offset) {
+            pe::InputEvent e;
+            e.type = Type::Pan;
+            e.pan = offset;
+            pe::handleInputEvent(r, win, e);
+        };
+        info(r).zoom = 2.5f;
+        info(r).center = {120.f, 180.f};
+        sendPan({0.f, 10.f});
+        sendPan({0.f, 15.f});
+        CHECK(info(r).center.y == 180.f);                          // applique par update, pas avant
+        fullFrame(r, win);
+        CHECK(std::abs(info(r).center.y - 190.f) < 0.01f);         // 25 px d'ecran = 10 px de carte
+        fullFrame(r, win);
+        CHECK(std::abs(info(r).center.y - 190.f) < 0.01f);         // une seule fois
+        sendPan({0.f, 99999.f});
+        fullFrame(r, win);
+        CHECK(cam::isVisible(r, win, cam::tileArea(r, tileAt(r, 4, 13)))); // bornee a la carte
+
+        // Bouton tenu, curseur immobile au bord : pas de defilement par le bord
+        info(r).center = {120.f, 180.f};
+        cursorAt({640, 5});
+        for (int i = 0; i < 30; ++i) {
+            sendPan({});
+            fullFrame(r, win);
+        }
+        CHECK(info(r).center.y == 180.f);
+        cursorAt(middle);
+
+        // Refuse quand le joueur n'a pas la main, et pas garde pour plus tard
+        pe::InputLock::acquire(r, roster[1]);
+        sendPan({0.f, 50.f});
+        pe::InputLock::release(r, roster[1]);
+        fullFrame(r, win);
+        CHECK(info(r).center.y == 180.f);
+    }
+
     // --- Selection : deja visible, la camera ne bouge pas ; sinon, tout ce qu'il peut toucher ----------
     const auto evoli = roster[0], gobou = roster[1];
     info(r).center = {120.f, 9999.f};
@@ -2436,6 +2488,11 @@ static void testCamera(const fs::path& tmp)
                 const float zoom = info(g).zoom;
                 send(g, Type::Zoom, 1.f);
                 zoomed = zoomed || info(g).zoom != zoom;
+                pe::InputEvent push;
+                push.type = Type::Pan;
+                push.pan = {0.f, 40.f};
+                pe::handleInputEvent(g, win, push);
+                zoomed = zoomed || info(g).pan != sf::Vector2f{};
             }
             CHECK(state.turn == turn + 1 && state.phase == pe::Phase::Player);
             CHECK((info(g).center - view).length() < 0.01f && info(g).zoom == 4.f); // la vue du joueur

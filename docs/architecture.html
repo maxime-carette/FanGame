@@ -81,7 +81,7 @@ pe::initLibraries(registry, window);
   <table>
     <tr><th></th><th>Commun</th><th>Combat</th><th>Cinématique</th></tr>
     <tr><td>Chargement</td><td>fond + terrain, carte + cases, caméra, instantané du roster</td><td>bonus, spawns, ennemis, conditions de fin</td><td>acteurs, file du script</td></tr>
-    <tr><td>Entrées</td><td><code>Quit</code>, <code>ToggleDebug</code>, <code>CursorMove</code>, <code>Accept</code> sur une réplique</td><td><code>Accept</code> (carte ou panneaux), <code>Cancel</code>, <code>Zoom</code></td><td>aucune</td></tr>
+    <tr><td>Entrées</td><td><code>Quit</code>, <code>ToggleDebug</code>, <code>CursorMove</code>, <code>Accept</code> sur une réplique</td><td><code>Accept</code> (carte ou panneaux), <code>Cancel</code>, <code>Zoom</code>, <code>Pan</code></td><td>aucune</td></tr>
     <tr><td><code>update</code></td><td>marches, mouvements de caméra, animations, fondu</td><td>défilement, phases, ce que montre la caméra, survol du curseur, flèche, conditions</td><td>la file du script</td></tr>
     <tr><td>Dessin</td><td>fond, pokémon, réplique, fondu, curseur</td><td>bonus, portées, flèche, cadres de case, panneaux</td><td>rien de plus (panneaux vides)</td></tr>
     <tr><td>Fin</td><td>—</td><td>une condition atteinte</td><td>script terminé</td></tr>
@@ -293,7 +293,7 @@ terrain
       <h3>handleEvents</h3>
       D'abord <code>input.collect</code> : le matériel devient nos événements (voir <a href="#entrees">Les entrées</a>).<br>
       Commun : <code>Quit</code>, <code>ToggleDebug</code>, <code>CursorMove</code> (l'entité curseur), <code>Accept</code> quand une réplique est ouverte (<code>DialogueHelper::confirm</code> ; l'événement ne va pas plus loin).<br>
-      Combat : <code>Accept</code> (carte ou panneaux), <code>Cancel</code>, <code>Zoom</code>.<br>
+      Combat : <code>Accept</code> (carte ou panneaux), <code>Cancel</code>, <code>Zoom</code>, <code>Pan</code>.<br>
       Cinématique : rien.
     </div>
     <div class="card">
@@ -382,14 +382,19 @@ terrain
   <table>
     <tr><th>Événement</th><th>Ce qu'il veut dire</th><th>Clavier</th><th>Souris</th><th>Manette (Xbox)</th></tr>
     <tr><td><code>Accept</code></td><td>valider, là où est le curseur</td><td>Entrée, Espace</td><td>clic gauche</td><td>A</td></tr>
-    <tr><td><code>Cancel</code></td><td>annuler</td><td>Échap, Retour arrière</td><td>clic droit</td><td>B</td></tr>
+    <tr><td><code>Cancel</code></td><td>annuler</td><td>Échap, Retour arrière</td><td>clic droit (sans glisser)</td><td>B</td></tr>
     <tr><td><code>CursorMove(position)</code></td><td>le curseur a bougé : sa nouvelle position</td><td>flèches</td><td>mouvement</td><td>croix, stick gauche</td></tr>
     <tr><td><code>Zoom(crans)</code></td><td>rapprocher (+) ou éloigner (−) la caméra</td><td>+ / −</td><td>molette</td><td>gâchettes RT / LT</td></tr>
+    <tr><td><code>Pan(décalage)</code></td><td>déplacer la caméra</td><td>—</td><td>clic droit maintenu et glissé</td><td>stick droit</td></tr>
     <tr><td><code>ToggleDebug</code></td><td>grille de debug</td><td>F1</td><td>—</td><td>View</td></tr>
     <tr><td><code>Quit</code></td><td>la fenêtre est fermée</td><td colspan="3">bouton de fermeture de la fenêtre</td></tr>
   </table>
   <p>Les touches sont écrites en dur dans une table, en haut de <code>src/InputManager.cpp</code>. Changer une touche, ou
     ajouter un appareil, ne touche qu'à ce fichier.</p>
+
+  <p>Le clic droit a deux sens : <code>RightDrag</code> attend de voir si la souris bouge de plus de 6 pixels.
+    <code>Cancel</code> part donc quand on <b>relâche</b> le bouton. <code>Pan</code>, lui, est rangé dans
+    <code>CameraInfo::pan</code>, et c'est <code>CameraHelper::update</code> qui déplace la caméra.</p>
 
   <h3>Le curseur est une entité</h3>
   <div class="grid-2">

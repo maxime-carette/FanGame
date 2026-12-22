@@ -174,6 +174,11 @@ void handleEvent(entt::registry& registry, sf::Vector2u windowSize, const InputE
             CameraHelper::zoomAt(registry, event.zoom);
         }
         break;
+    case InputEvent::Type::Pan:
+        if (ActionStateHelper::inputEnabled(registry)) { // meme regle que le zoom
+            CameraHelper::pan(registry, event.pan);
+        }
+        break;
     default:
         break; // CursorMove, ToggleDebug et Quit sont traites par la partie commune (Game.cpp)
     }

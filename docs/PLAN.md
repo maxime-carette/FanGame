@@ -1027,3 +1027,4 @@ while (window.isOpen()) {
 - Zoom et défilement refusés hors `inputEnabled` ; pas de défilement sur un bouton, ni avant 0,15 s au bord ; vitesse en pixels d'écran.
 - Ouverture : `"opening"` dans map.json (3 arrêts maximum), zoom de départ 2,5, `Accept` la passe, pas rejouée après « Recommencer » (`StageState::skipOpening`).
 - Cinématiques : commandes `camera` et `cameraFollow`.
+- Événement `Pan` (clic droit glissé, stick droit) : `RightDrag` sépare le clic du glissement, `CameraHelper::pan` range la demande, `CameraHelper::update` l'applique.
