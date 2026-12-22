@@ -3,51 +3,48 @@
 #include "pe/ActionStateHelper.hpp"
 #include "pe/CameraHelper.hpp"
 #include "pe/CameraRules.hpp"
-#include "pe/MovementRules.hpp"
+#include "pe/CursorHelper.hpp"
 #include "pe/components/AiComponents.hpp"
-#include "pe/components/MoveComponents.hpp"
+#include "pe/components/MapComponents.hpp"
 #include "pe/components/MovementComponents.hpp"
 #include "pe/components/PokemonComponents.hpp"
 #include "pe/components/StageComponents.hpp"
-
-#include <algorithm>
 
 namespace pe::CombatCamera {
 
 namespace {
 
-// La plus grande portee de ses attaques : changer d'attaque ne doit pas demander un autre mouvement.
-int maxRange(entt::registry& registry, entt::entity pokemon)
+// Un ennemi vient d'etre cible : lui et l'allie doivent etre visibles. C'est le seul moment ou la camera bouge
+// pendant le tour du joueur ; une seule fois par cible, il defile ensuite comme il veut.
+void showTarget(entt::registry& registry, sf::Vector2u windowSize, CombatCameraState& state)
 {
-    int range = 0;
-    const auto& pool = registry.get<PokemonMovePool>(pokemon);
-    for (int i = 0; i < pool.count; ++i) {
-        range = std::max(range, registry.get<MoveInfo>(pool.moves[i]).rangeMax);
+    const entt::entity target = ActionStateHelper::target(registry);
+    if (target == state.target) {
+        return;
     }
-    return range;
+    state.target = target;
+    const entt::entity ally = ActionStateHelper::selected(registry);
+    if (target == entt::null || ally == entt::null) {
+        return; // cible retiree : on reste la
+    }
+    CameraHelper::ensureVisible(registry, windowSize, CameraHelper::areaOf(registry, {ally, target}),
+                                CameraRules::kTargetSeconds);
+    state.cursorFollows = CameraHelper::isMoving(registry);
 }
 
-// L'allie selectionne et tout ce qu'il peut toucher. Une seule fois par (pokemon, case) : ensuite, le
-// joueur defile comme il veut. Annuler un deplacement change la case, donc la regle s'applique seule.
-void showSelected(entt::registry& registry, sf::Vector2u windowSize, CombatCameraState& state)
+// Pendant ce mouvement, le curseur reste sur l'ennemi : la 2e validation l'attaque, et pas la case d'a cote.
+void keepCursorOnTarget(entt::registry& registry, sf::Vector2u windowSize, CombatCameraState& state)
 {
-    const entt::entity ally = ActionStateHelper::selected(registry);
-    if (ally == entt::null) {
-        state.pokemon = state.tile = entt::null;
+    if (!state.cursorFollows) {
         return;
     }
-    // En marche : la case d'arrivee. Sinon : sa case.
-    const auto* walking = registry.try_get<Walking>(ally);
-    const entt::entity tile = walking ? walking->path.back() : registry.get<PokemonInfo>(ally).tile;
-    if (ally == state.pokemon && tile == state.tile) {
-        return;
+    const entt::entity target = ActionStateHelper::target(registry);
+    if (target != entt::null) {
+        const entt::entity tile = registry.get<PokemonInfo>(target).tile;
+        CursorHelper::moveTo(registry, windowSize,
+                             CursorHelper::cellToPixel(registry, windowSize, registry.get<TileInfo>(tile).pos));
     }
-    state.pokemon = ally;
-    state.tile = tile;
-    // Pendant une marche, la camera arrive en meme temps que lui.
-    const float walk = walking ? static_cast<float>(walking->path.size()) / MovementRules::kWalkTilesPerSecond : 0.f;
-    CameraHelper::ensureVisible(registry, windowSize, CameraHelper::tileArea(registry, tile, maxRange(registry, ally)),
-                                std::max(CameraRules::kSelectSeconds, walk));
+    state.cursorFollows = CameraHelper::isMoving(registry); // la derniere image du mouvement compte aussi
 }
 
 // L'ennemi qui joue. L'IA attend la fin de chaque mouvement (InputLock) avant l'etape suivante.
@@ -105,10 +102,14 @@ void start(entt::registry& registry, const std::vector<std::vector<entt::entity>
 void update(entt::registry& registry, sf::Vector2u windowSize)
 {
     const entt::entity camera = CameraHelper::camera(registry);
-    if (camera == entt::null || CameraHelper::isMoving(registry)) {
-        return; // un mouvement est en cours : CameraHelper::update s'en occupe
+    if (camera == entt::null) {
+        return;
     }
     auto& state = registry.get<CombatCameraState>(camera);
+    keepCursorOnTarget(registry, windowSize, state);
+    if (CameraHelper::isMoving(registry)) {
+        return; // un mouvement est en cours : CameraHelper::update s'en occupe
+    }
     const auto& info = registry.get<CameraInfo>(camera);
 
     if (registry.ctx().get<StageState>().phase == Phase::Player) {
@@ -119,7 +120,7 @@ void update(entt::registry& registry, sf::Vector2u windowSize)
             }
             state.playerView.reset();
         }
-        showSelected(registry, windowSize, state);
+        showTarget(registry, windowSize, state);
     } else {
         if (!state.playerView) { // elle vient de commencer
             state.playerView = CameraView{info.center, info.zoom};

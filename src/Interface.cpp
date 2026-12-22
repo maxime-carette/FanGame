@@ -5,6 +5,7 @@
 #include "pe/Interface.hpp"
 
 #include "pe/ActionStateHelper.hpp"
+#include "pe/CameraHelper.hpp"
 #include "pe/CursorHelper.hpp"
 #include "pe/DialogueHelper.hpp"
 #include "pe/InputLock.hpp"
@@ -61,7 +62,9 @@ Interface::CombatScreen Interface::combatScreen(entt::registry& registry, sf::Ve
         screen.enemy.emplace(registry, windowSize, enemy);
     }
     // Pendant une marche (verrou), l'allie n'est pas encore sur sa nouvelle case : pas de prevision.
-    if (actor != entt::null && enemy != entt::null && !InputLock::isLocked(registry) &&
+    // La camera qui va vers la cible verrouille aussi, mais la prevision reste : elle clignoterait.
+    if (actor != entt::null && enemy != entt::null &&
+        (!InputLock::isLocked(registry) || CameraHelper::isMoving(registry)) &&
         ActionStateHelper::canAttackTarget(registry, actor, enemy)) {
         screen.prevision.emplace(registry, windowSize, actor, enemy, locked != entt::null);
     }

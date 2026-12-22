@@ -322,12 +322,12 @@ terrain
   <ul>
     <li><code>CameraHelper::update</code> <b>avance</b> le plan en cours, un peu à chaque image. Il ne sait pas pourquoi elle bouge.</li>
     <li><code>CombatCamera::update</code> <b>décide</b> s'il faut un nouveau plan, en regardant l'état du jeu. Les actions
-      (sélectionner, marcher, annuler) ne connaissent pas la caméra.</li>
+      (cibler, marcher, attaquer) ne connaissent pas la caméra. Sélectionner un allié ou le déplacer ne la bouge pas.</li>
   </ul>
   <table>
     <tr><th>Situation</th><th>Ce que montre la caméra</th></tr>
     <tr><td>début du combat</td><td>l'ouverture : les ennemis de <code>"opening"</code>, puis nos pokémon</td></tr>
-    <tr><td>allié sélectionné, ou qui marche</td><td>sa case (ou celle d'arrivée) et toute la portée de ses attaques</td></tr>
+    <tr><td>ennemi ciblé</td><td>lui et l'allié sélectionné ; le curseur reste sur lui, pour la 2<sup>e</sup> validation</td></tr>
     <tr><td>ennemi qui joue</td><td>lui, en le suivant s'il marche ; puis lui et sa cible</td></tr>
     <tr><td>fin de la phase ennemie</td><td>la vue que le joueur avait avant</td></tr>
   </table>

@@ -303,6 +303,7 @@ void stageLoop(entt::registry& registry, sf::RenderWindow& window, InputManager&
         input.collect(window, dt); // le materiel -> nos evenements
         handleEvents(registry, window, input);
         update(registry, window, dt);
+        input.syncCursor(window, CursorHelper::get(registry).pixel);
         render(registry, window);
     }
     if (registry.ctx().get<StageState>().quit) {

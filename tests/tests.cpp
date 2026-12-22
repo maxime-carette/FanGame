@@ -2288,76 +2288,72 @@ static void testCamera(const fs::path& tmp)
         CHECK(info(r).center.y == 180.f);
     }
 
-    // --- Selection : deja visible, la camera ne bouge pas ; sinon, tout ce qu'il peut toucher ----------
+    // --- Selection, marche, annulation : la camera ne bouge jamais --------------------------------------
     const auto evoli = roster[0], gobou = roster[1];
+    info(r).zoom = 4.f;
     info(r).center = {120.f, 9999.f};
     fullFrame(r, win);
-    teleport(r, evoli, 4, 9);
-    const auto before = info(r).center;
-    ash::select(r, evoli);
-    fullFrame(r, win);
-    CHECK(!cam::isMoving(r) && info(r).center == before);
-    ash::deselect(r);
-    teleport(r, evoli, 4, 4);
-    fullFrame(r, win);
-    ash::select(r, evoli);
-    fullFrame(r, win);
-    CHECK(cam::isMoving(r) && pe::InputLock::isLocked(r));
-    CHECK(pe::CursorHelper::hoveredTile(r) == entt::null);         // pas de survol pendant le mouvement
-    const float zoomLocked = info(r).zoom;
-    send(r, Type::Zoom, 1.f);
-    CHECK(info(r).zoom == zoomLocked);                             // ni de zoom
-    settle(r, win);
-    for (const auto& tile : {sf::Vector2i{4, 2}, {4, 6}, {2, 4}, {6, 4}}) {
-        CHECK(cam::isVisible(r, win, cam::tileArea(r, tileAt(r, tile.x, tile.y))));
-    }
-    // Ensuite le joueur defile librement, meme avec un allie selectionne
-    info(r).center.y = 9999.f;
-    settle(r, win);
-    CHECK(!cam::isVisible(r, win, cam::pokemonArea(r, evoli)));
-
-    // --- Marche, puis annulation : la case d'arrivee, puis celle de depart ------------------------------
-    ash::deselect(r);
-    teleport(r, evoli, 4, 12);
-    fullFrame(r, win);
-    ash::select(r, evoli);
-    settle(r, win);
-    info(r).zoom = 4.f;                                            // 6 rangees visibles
-    info(r).center.y = 9999.f;
-    fullFrame(r, win);
     const auto low = info(r).center;
-    entt::entity far = entt::null;
-    for (const auto tile : pe::RangeHelper::reachableTiles(r, evoli)) {
-        if (pe::CursorHelper::pokemonOnTile(r, tile) == entt::null &&
-            (far == entt::null || r.get<pe::TileInfo>(tile).pos.y < r.get<pe::TileInfo>(far).pos.y)) {
-            far = tile;
-        }
-    }
-    CHECK(!cam::isVisible(r, win, cam::tileArea(r, far, 1)));
-    CHECK(ash::moveTo(r, evoli, far));
-    settle(r, win);
-    CHECK(ash::stateOf(r, evoli) == pe::ActionState::Moved && info(r).center != low);
-    CHECK(cam::isVisible(r, win, cam::tileArea(r, far, 1)));
-    info(r).center.y = 0.f;                                        // le joueur regarde ailleurs
+    teleport(r, evoli, 4, 9);
+    CHECK(!cam::isVisible(r, win, cam::pokemonArea(r, evoli)));
+    ash::select(r, evoli);
     fullFrame(r, win);
-    CHECK(!cam::isVisible(r, win, cam::tileArea(r, tileAt(r, 4, 12))));
+    CHECK(!cam::isMoving(r) && !pe::InputLock::isLocked(r));
+    CHECK(ash::moveTo(r, evoli, tileAt(r, 4, 8)));
+    settle(r, win);
+    CHECK(ash::stateOf(r, evoli) == pe::ActionState::Moved);
     CHECK(ash::cancelMove(r, evoli));
     settle(r, win);
-    CHECK(cam::isVisible(r, win, cam::tileArea(r, tileAt(r, 4, 12))));
+    CHECK(info(r).center == low);
     ash::deselect(r);
 
-    // --- Cibler ne bouge pas la vue : deux validations au meme pixel attaquent le meme ennemi -----------
+    // --- Cibler : deja visible, la camera ne bouge pas ; la 2e validation attaque -------------------------
     const auto foe = pe::CursorHelper::pokemonOnTile(r, tileAt(r, 5, 2));
+    r.get<pe::PokemonStats>(foe).hp = r.get<pe::PokemonStats>(foe).maxHp = 200;
     teleport(r, evoli, 4, 6);
     teleport(r, foe, 4, 5);
     info(r).zoom = 2.5f;
+    info(r).center = {120.f, 150.f};
     ash::select(r, evoli);
-    settle(r, win);
+    fullFrame(r, win);
     const auto aim = info(r).center;
     cursorAt(pe::CursorHelper::cellToPixel(r, win, {4, 5}));
     send(r, Type::Accept);
     fullFrame(r, win);
-    CHECK(ash::target(r) == foe && info(r).center == aim);
+    CHECK(ash::target(r) == foe && !cam::isMoving(r) && info(r).center == aim);
+    ash::clearTarget(r);
+    fullFrame(r, win);
+
+    // L'ennemi est sous le bandeau : la camera le montre, et le curseur reste sur lui
+    info(r).center.y = 9999.f;
+    fullFrame(r, win);
+    const float up = info(r).center.y - cam::usableArea(r, win).size.y / 2.f / 2.5f - 5.f * 24.f; // rangee 5 -> haut utile
+    info(r).center.y -= up - 14.f;
+    fullFrame(r, win);
+    CHECK(!cam::isVisible(r, win, cam::pokemonArea(r, foe)));
+    const auto behind = info(r).center;
+    const auto clicked = pe::CursorHelper::cellToPixel(r, win, {4, 5});
+    CHECK(clicked.y > 0 && clicked.y < 50);
+    cursorAt(clicked);
+    send(r, Type::Accept);
+    fullFrame(r, win);
+    CHECK(ash::target(r) == foe && cam::isMoving(r));
+    fullFrame(r, win);
+    CHECK(pe::Interface::combatScreen(r, win).prevision);          // elle ne clignote pas
+    const float zoomLocked = info(r).zoom;
+    send(r, Type::Zoom, 1.f);
+    CHECK(info(r).zoom == zoomLocked);                             // pas de zoom pendant le mouvement
+    settle(r, win);
+    CHECK(info(r).center != behind && info(r).zoom == 2.5f);
+    CHECK(cam::isVisible(r, win, cam::areaOf(r, {evoli, foe})));
+    CHECK(pe::CursorHelper::get(r).pixel != clicked && pe::CursorHelper::hoveredPokemon(r) == foe);
+
+    // Une fois par cible : ensuite, le joueur regarde ou il veut
+    const auto shown = info(r).center;
+    info(r).center = behind;
+    settle(r, win);
+    CHECK(info(r).center == behind);
+    info(r).center = shown;
 
     // Sur le bouton Attaquer, colle au bord du bas : pas de defilement
     const auto button = pe::Interface::combatScreen(r, win).prevision->attackButton();
@@ -2365,7 +2361,7 @@ static void testCamera(const fs::path& tmp)
     CHECK(button && button->contains({640.f, 702.f}));
     fullFrame(r, win, 0.2f);
     fullFrame(r, win, 0.2f);
-    CHECK(info(r).center == aim);
+    CHECK(info(r).center == shown);
 
     cursorAt(pe::CursorHelper::cellToPixel(r, win, {4, 5}));
     send(r, Type::Accept);

@@ -104,6 +104,16 @@ void InputManager::push(const InputEvent& event)
     queue_.push_back(event);
 }
 
+void InputManager::syncCursor(sf::RenderWindow& window, sf::Vector2i pixel)
+{
+    if (pixel == lastSent_ || !window.hasFocus()) {
+        return;
+    }
+    cursor_ = sf::Vector2f(pixel);
+    lastSent_ = pixel;
+    sf::Mouse::setPosition(pixel, window);
+}
+
 void InputManager::moveCursor(sf::Vector2f position)
 {
     cursor_ = position;

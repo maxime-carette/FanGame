@@ -54,7 +54,7 @@ void stopFollow(entt::registry& registry);
 
 // --- Zones de la carte (pixels de carte) ---
 
-sf::FloatRect tileArea(entt::registry& registry, entt::entity tile, int margin = 0); // coupee aux bords de la carte
+sf::FloatRect tileArea(entt::registry& registry, entt::entity tile);
 sf::FloatRect pokemonArea(entt::registry& registry, entt::entity pokemon);           // suit sa marche
 sf::FloatRect join(sf::FloatRect a, sf::FloatRect b);
 sf::FloatRect areaOf(entt::registry& registry, const std::vector<entt::entity>& pokemons);

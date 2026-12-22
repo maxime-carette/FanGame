@@ -58,8 +58,8 @@ struct CameraFollow {
 
 // Sur la camera d'un combat (CombatCamera).
 struct CombatCameraState {
-    entt::entity pokemon = entt::null; // dernier allie montre...
-    entt::entity tile = entt::null;    // ...et sa case : on ne bouge que si l'un des deux change
+    entt::entity target = entt::null;  // derniere cible montree : on ne bouge que si elle change
+    bool cursorFollows = false;        // le curseur reste sur la cible pendant le mouvement
     std::optional<CameraView> playerView;   // la vue du joueur, notee au debut de la phase ennemie
 };
 

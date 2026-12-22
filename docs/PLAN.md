@@ -1023,7 +1023,7 @@ while (window.isOpen()) {
 
 - Zone utile (`Layout::usableArea`) : la carte sans le bandeau ni la prévision. `CameraInfo::center` est le point montré en son milieu ; bords noirs en haut et en bas, à tous les zooms.
 - `CameraHelper` : file de plans (`CameraPath`, `CameraShot`), `moveTo`, `frame`, `ensureVisible`, `keepInside`, `follow`, `skip`. Un plan en cours porte un `InputLock` et vide le survol. Constantes : `CameraRules.hpp`.
-- `CombatCamera::update` déduit de l'état du jeu ce qu'il faut montrer : allié sélectionné et sa portée, case d'arrivée, ennemi qui joue, sa cible, retour à la vue du joueur.
+- `CombatCamera::update` déduit de l'état du jeu ce qu'il faut montrer : ennemi ciblé et l'allié (le curseur suit la cible), ennemi qui joue, sa cible, retour à la vue du joueur.
 - Zoom et défilement refusés hors `inputEnabled` ; pas de défilement sur un bouton, ni avant 0,15 s au bord ; vitesse en pixels d'écran.
 - Ouverture : `"opening"` dans map.json (3 arrêts maximum), zoom de départ 2,5, `Accept` la passe, pas rejouée après « Recommencer » (`StageState::skipOpening`).
 - Cinématiques : commandes `camera` et `cameraFollow`.

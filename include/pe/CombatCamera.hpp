@@ -5,7 +5,7 @@
 
 #include <vector>
 
-// Ce que la camera doit montrer pendant un combat. Les actions (selectionner, marcher, annuler, attaquer)
+// Ce que la camera doit montrer pendant un combat. Les actions (cibler, marcher, attaquer)
 // ne connaissent pas la camera : update regarde l'etat du jeu et en deduit s'il faut bouger.
 namespace pe::CombatCamera {
 

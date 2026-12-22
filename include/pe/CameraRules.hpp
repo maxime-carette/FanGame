@@ -13,7 +13,7 @@ inline constexpr float kEdgeDelay = 0.15f;     // temps a y rester avant que ca 
 inline constexpr float kScrollSpeed = 800.f;   // par seconde, la meme a tous les zooms
 
 // Mouvements automatiques
-inline constexpr float kSelectSeconds = 0.25f; // selection, annulation : montrer l'allie et sa portee
+inline constexpr float kTargetSeconds = 0.25f; // ennemi cible : montrer l'allie et lui
 inline constexpr float kEnemySeconds = 0.35f;  // aller sur l'ennemi qui joue, ou montrer sa cible
 inline constexpr float kReturnSeconds = 0.5f;  // fin de la phase ennemie : retour a la vue du joueur
 inline constexpr float kFollowSpeed = 8.f;     // suivi (cinematique) : plus grand = plus colle au pokemon

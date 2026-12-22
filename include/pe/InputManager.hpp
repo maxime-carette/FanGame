@@ -51,6 +51,9 @@ public:
     // Le prochain evenement, ou nullopt quand la file est vide.
     std::optional<InputEvent> poll();
 
+    // Le jeu a deplace le curseur lui-meme (il suit une cible) : la souris repart de la, sans saut.
+    void syncCursor(sf::RenderWindow& window, sf::Vector2i pixel);
+
     // Ajoute un evenement a la file (tests : simuler une entree sans materiel).
     void push(const InputEvent& event);
 

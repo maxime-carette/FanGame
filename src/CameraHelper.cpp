@@ -310,15 +310,10 @@ void stopFollow(entt::registry& registry)
 
 // --- Zones de la carte --------------------------------------------------------------------
 
-sf::FloatRect tileArea(entt::registry& registry, entt::entity tile, int margin)
+sf::FloatRect tileArea(entt::registry& registry, entt::entity tile)
 {
     const float ts = tileSize(registry);
-    const sf::Vector2f map = mapSize(registry);
-    const sf::Vector2f pos = sf::Vector2f(registry.get<TileInfo>(tile).pos) * ts;
-    const float around = static_cast<float>(margin) * ts;
-    const sf::Vector2f a{std::max(0.f, pos.x - around), std::max(0.f, pos.y - around)};
-    const sf::Vector2f b{std::min(map.x, pos.x + ts + around), std::min(map.y, pos.y + ts + around)};
-    return {a, b - a};
+    return {sf::Vector2f(registry.get<TileInfo>(tile).pos) * ts, {ts, ts}};
 }
 
 sf::FloatRect pokemonArea(entt::registry& registry, entt::entity pokemon)
